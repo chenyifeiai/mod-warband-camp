@@ -21,9 +21,9 @@ function WBC.RunCommand(line, opts)
     if WBC.IsBlank(line) then return end
     opts = opts or {}
     if wantConfirm then
-        WBC.ShowConfirm("Run this command?\n\n|cffffd100" .. line .. "|r", function()
+        WBC.ShowConfirm("确定执行此指令？\n\n|cffffd100" .. line .. "|r", function()
             WBC._ExecuteRaw(line)
-        end, "Run", "Cancel")
+        end, "执行", "取消")
         return
     end
     WBC._ExecuteRaw(line)

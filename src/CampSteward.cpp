@@ -109,7 +109,7 @@ public:
                 if (g_sickness.load() && player->HasAura(SPELL_RESURRECTION_SICKNESS))
                 {
                     player->RemoveAurasDueToSpell(SPELL_RESURRECTION_SICKNESS);
-                    creature->Whisper("There. Walk it off.", LANG_UNIVERSAL, player);
+                    creature->Whisper("好了，歇口气就能接着走了。", LANG_UNIVERSAL, player);
                 }
                 return true;
             case ACT_RESET:
@@ -121,7 +121,7 @@ public:
                     if (group->IsLeader(player->GetGUID()))
                         group->ResetInstances(INSTANCE_RESET_ALL, false, player);
                     else
-                        ch.SendSysMessage("Only your group leader can reset the group's dungeons.");
+                        ch.SendSysMessage("只有队长才能重置小队副本。");
                 }
                 else
                     Player::ResetInstances(player->GetGUID(), INSTANCE_RESET_ALL, false);
@@ -129,7 +129,7 @@ public:
             case ACT_LOCKOUTS:
                 CloseGossipMenuFor(player);
                 if (g_clearLockouts.load())
-                    ch.PSendSysMessage("Lockouts cleared: {}.", ClearLockouts(player));
+                    ch.PSendSysMessage("已清除 {} 个副本进度。", ClearLockouts(player));
                 return true;
             default:
                 CloseGossipMenuFor(player);

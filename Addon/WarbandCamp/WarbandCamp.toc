@@ -2,7 +2,7 @@
 ## Title: |cffffc94dWarband Camp|r
 ## Notes: In-game camp management & 3D construction toolkit for AzerothCore (mod-warband-camp).
 ## Author: AzerothCore
-## Version: 1.0.0
+## Version: 1.1.2
 ## SavedVariables: WarbandCampDB, GOMoveSV
 ## DefaultState: enabled
 

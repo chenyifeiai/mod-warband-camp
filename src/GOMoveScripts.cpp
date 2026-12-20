@@ -228,7 +228,7 @@ public:
                             if (!WarbandCamp::DeleteCampObject(player, lowguid, err))
                                 handler->SendErrorMessage("{}", err);
                             else
-                                handler->PSendSysMessage("Camp object packed away.");
+                                handler->PSendSysMessage("已收起营地物件。");
                         } break;
                         case X:
                         {
@@ -256,7 +256,7 @@ public:
                             if (!newId)
                                 handler->SendErrorMessage("{}", err);
                             else
-                                handler->PSendSysMessage("Camp object duplicated.");
+                                handler->PSendSysMessage("已复制营地物件。");
                         } break;
                         case GOTO:
                         {
@@ -292,7 +292,7 @@ public:
                     GameObject* target = GOMove::GetGameObject(player, lowguid);
                     if (!target)
                     {
-                        ChatHandler(session).PSendSysMessage("Object GUID: {} not found.", lowguid);
+                        ChatHandler(session).PSendSysMessage("未找到编号为 {} 的物件。", lowguid);
                         return true;
                     }
 
@@ -358,7 +358,7 @@ public:
                         {
                             uint64 const propId = WarbandCamp::FindNearestCampObject(player, 25.0f);
                             if (!propId)
-                                ChatHandler(session).PSendSysMessage("No camp objects found nearby.");
+                                ChatHandler(session).PSendSysMessage("附近没有找到营地物件。");
                             else
                             {
                                 GOMove::SendAdd(player, propId);
@@ -369,7 +369,7 @@ public:
                         {
                             GameObject* object = handler->GetNearbyGameObject();
                             if (!object)
-                                ChatHandler(session).PSendSysMessage("No objects found.");
+                                ChatHandler(session).PSendSysMessage("未找到任何物件。");
                             else
                             {
                                 uint64 const campPropId = WarbandCamp::GetCampObjectIdFromGameObject(object);
@@ -428,7 +428,7 @@ public:
                     GameObject* target = GOMove::GetGameObject(player, lowguid);
                     if (!target)
                     {
-                        ChatHandler(session).PSendSysMessage("Object GUID: {} not found.", lowguid);
+                        ChatHandler(session).PSendSysMessage("未找到编号为 {} 的物件。", lowguid);
                         return true;
                     }
 
@@ -476,7 +476,7 @@ public:
                             if (!id)
                                 handler->SendErrorMessage("{}", err);
                             else
-                                handler->PSendSysMessage("Camp object placed.");
+                                handler->PSendSysMessage("已摆放营地物件。");
                         }
                         else
                         {
@@ -506,7 +506,7 @@ public:
                             std::vector<uint64> const ids = WarbandCamp::FindNearbyCampObjects(player, static_cast<float>(ARG));
                             for (uint64 const propId : ids)
                                 GOMove::SendAdd(player, propId);
-                            handler->PSendSysMessage("Selected {} camp object(s).", ids.size());
+                            handler->PSendSysMessage("已选中 {} 个营地物件。", ids.size());
                         }
                         else
                         {
@@ -578,7 +578,7 @@ class spell_gomove_place : public SpellScript
         if (!propId)
             ChatHandler(player->GetSession()).SendErrorMessage("{}", err);
         else
-            ChatHandler(player->GetSession()).PSendSysMessage("Camp object placed.");
+            ChatHandler(player->GetSession()).PSendSysMessage("已摆放营地物件。");
     }
 
     void Register() override

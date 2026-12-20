@@ -1,6 +1,6 @@
 -- WarbandCamp/Core/Warband.lua
 -- Warband Camp state: parse the server's CHAT_MSG_SYSTEM replies to `.camp`
--- commands into a small session-cached state table the tab renders from.
+-- commands (supports both Simplified Chinese and English server notices).
 
 local addonName = "WarbandCamp"
 local WBC = _G[addonName] or {}
@@ -45,17 +45,38 @@ function W.ParseSystem(msg)
         return true
     end
 
-    if msg:find("Warband Camps are not enabled", 1, true) then
+    if msg:find("Warband Camps are not enabled", 1, true)
+        or msg:find("本服暂未启用战团营地功能", 1, true) then
         W.probed, W.enabled = true, false
         notify(); return true
     end
-    if msg:find("You have no Warband Camp yet", 1, true) or msg:find("You have no camp%.", 1) then
+
+    if msg:find("You have no Warband Camp yet", 1, true)
+        or msg:find("You have no camp%.", 1)
+        or msg:find("你还没有建立战团营地", 1, true)
+        or msg:find("你还没有建立营地", 1, true) then
         W.probed, W.enabled, W.hasCamp = true, true, false
         W.zone, W.count, W.cap, W.privacy = nil, nil, nil, nil
         notify(); return true
     end
 
-    -- Camp status with privacy & cap
+    -- Chinese camp status with privacy & cap
+    local zCP, pCP, nCP, mCP = msg:match("你的战团营地位于 (.-)（权限：(.-)），已摆放 (%d+) / (%d+) 件物件")
+    if zCP then
+        W.probed, W.enabled, W.hasCamp = true, true, true
+        W.zone, W.privacy, W.count, W.cap = zCP, pCP, tonumber(nCP), tonumber(mCP)
+        notify(); return true
+    end
+
+    -- Chinese camp status with privacy unlimited
+    local zCPU, pCPU, nCPU = msg:match("你的战团营地位于 (.-)（权限：(.-)），已摆放 (%d+) 件物件")
+    if zCPU then
+        W.probed, W.enabled, W.hasCamp = true, true, true
+        W.zone, W.privacy, W.count, W.cap = zCPU, pCPU, tonumber(nCPU), nil
+        notify(); return true
+    end
+
+    -- English camp status with privacy & cap
     local zoneP, privP, nP, mP = msg:match("Your Warband Camp is in (.-) %(Privacy: (.-)%), with (%d+) of (%d+) things set up")
     if zoneP then
         W.probed, W.enabled, W.hasCamp = true, true, true
@@ -63,7 +84,7 @@ function W.ParseSystem(msg)
         notify(); return true
     end
 
-    -- Camp status with privacy unlimited
+    -- English camp status with privacy unlimited
     local zonePU, privPU, nPU = msg:match("Your Warband Camp is in (.-) %(Privacy: (.-)%), with (%d+) things set up")
     if zonePU then
         W.probed, W.enabled, W.hasCamp = true, true, true
@@ -84,7 +105,20 @@ function W.ParseSystem(msg)
         notify(); return true
     end
 
-    -- Place success: "<Label> set up (N of M)." / "<Label> set up (N so far)."
+    -- Place / station success (zhCN & enUS)
+    local cn, cm = msg:match("已[摆安][放置] .-（(%d+) / (%d+)）")
+    if cn then
+        W.enabled, W.hasCamp = true, true
+        W.count, W.cap = tonumber(cn), tonumber(cm)
+        notify(); return true
+    end
+    local cs = msg:match("已[摆安][放置] .-（当前共 (%d+) 件）")
+    if cs then
+        W.enabled, W.hasCamp = true, true
+        W.count = tonumber(cs)
+        notify(); return true
+    end
+
     local pn, pm = msg:match("set up %((%d+) of (%d+)%)")
     if pn then
         W.enabled, W.hasCamp = true, true
@@ -94,11 +128,18 @@ function W.ParseSystem(msg)
     local ps = msg:match("set up %((%d+) so far%)")
     if ps then
         W.enabled, W.hasCamp = true, true
-        W.count = tonumber(ps)          -- cap unchanged (unlimited realms)
+        W.count = tonumber(ps)
         notify(); return true
     end
 
-    -- Cap reached: "Your camp is full (N things)."
+    -- Cap reached (zhCN & enUS)
+    local cfull = msg:match("你的营地已满（上限 (%d+) 件）")
+    if cfull then
+        W.enabled, W.hasCamp = true, true
+        W.count = tonumber(cfull)
+        if W.cap == nil then W.cap = tonumber(cfull) end
+        notify(); return true
+    end
     local full = msg:match("Your camp is full %((%d+) things%)")
     if full then
         W.enabled, W.hasCamp = true, true
@@ -108,12 +149,18 @@ function W.ParseSystem(msg)
     end
 
     -- Packed away (undo / remove success)
-    if msg:find("packed away", 1, true) then
+    if msg:find("packed away", 1, true) or msg:find("已收起", 1, true) then
         if W.count and W.count > 0 then W.count = W.count - 1 end
         notify(); return true
     end
 
-    -- Privacy update
+    -- Privacy update (zhCN & enUS)
+    local newPrivCN = msg:match("营地访问权限已更新为：(.-)。")
+    if not newPrivCN then newPrivCN = msg:match("营地访问权限已更新为：(.-)$") end
+    if newPrivCN then
+        W.privacy = WBC.Trim(newPrivCN)
+        notify(); return true
+    end
     local newPriv = msg:match("Camp privacy updated to: (.-)%(")
     if not newPriv then newPriv = msg:match("Camp privacy updated to: (.-)$") end
     if newPriv then
@@ -121,15 +168,18 @@ function W.ParseSystem(msg)
         notify(); return true
     end
 
-    -- Claim success: "This ground is yours. Your Warband Camp is founded ..."
-    if msg:find("This ground is yours", 1, true) then
+    -- Claim success (zhCN & enUS)
+    if msg:find("This ground is yours", 1, true)
+        or msg:find("这块土地归你了", 1, true) then
         W.enabled, W.hasCamp = true, true
         W.Probe(2)                      -- fetch zone + counts
         notify(); return true
     end
 
-    -- Break / struck camp
-    if msg:find("Your camp has been struck", 1, true) or msg:find("released its camp", 1, true) then
+    -- Break / struck camp (zhCN & enUS)
+    if msg:find("Your camp has been struck", 1, true)
+        or msg:find("released its camp", 1, true)
+        or msg:find("你已拔营解散", 1, true) then
         W.hasCamp = false
         W.zone, W.count, W.cap, W.privacy = nil, nil, nil, nil
         notify(); return true

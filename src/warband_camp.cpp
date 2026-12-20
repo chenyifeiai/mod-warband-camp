@@ -36,6 +36,59 @@
 #include "GridTerrainData.h"
 #include "Log.h"
 
+#include <unordered_map>
+
+namespace
+{
+    static char const* GetLocalizedZoneName(ChatHandler* handler, uint32 zoneId, char const* fallback = "未知区域")
+    {
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(zoneId);
+        if (area)
+        {
+            if (handler && handler->GetSession())
+            {
+                LocaleConstant const loc = handler->GetSessionDbcLocale();
+                if (loc < TOTAL_LOCALES && area->area_name[loc] && *area->area_name[loc])
+                    return area->area_name[loc];
+            }
+            if (area->area_name[LOCALE_zhCN] && *area->area_name[LOCALE_zhCN])
+                return area->area_name[LOCALE_zhCN];
+        }
+
+        static std::unordered_map<uint32, char const*> const zhZones = {
+            { 1, "丹莫罗" }, { 3, "荒芜之地" }, { 4, "诅咒之地" }, { 8, "悲伤沼泽" },
+            { 10, "暮色森林" }, { 11, "湿地" }, { 12, "艾尔文森林" }, { 14, "杜隆塔尔" },
+            { 15, "尘泥沼泽" }, { 16, "艾萨拉" }, { 17, "贫瘠之地" }, { 28, "西瘟疫之地" },
+            { 33, "荆棘谷" }, { 36, "奥特兰克山脉" }, { 38, "洛克莫丹" }, { 40, "西部荒野" },
+            { 41, "逆风小径" }, { 44, "赤脊山" }, { 45, "阿拉希高地" }, { 46, "燃烧平原" },
+            { 47, "辛特兰" }, { 51, "灼热峡谷" }, { 65, "龙骨荒野" }, { 66, "祖达克" },
+            { 67, "风暴峭壁" }, { 85, "提瑞斯法林地" }, { 130, "银松森林" }, { 139, "东瘟疫之地" },
+            { 141, "泰达希尔" }, { 148, "黑海岸" }, { 210, "冰冠冰川" }, { 215, "莫高雷" },
+            { 267, "希尔斯布莱德丘陵" }, { 331, "灰谷" }, { 357, "菲拉斯" }, { 361, "费伍德森林" },
+            { 394, "灰熊丘陵" }, { 400, "千针石林" }, { 405, "凄凉之地" }, { 406, "石爪山脉" },
+            { 440, "塔纳利斯" }, { 490, "安戈洛环形山" }, { 491, "剃刀沼泽" }, { 493, "月光林地" },
+            { 495, "嚎风峡湾" }, { 618, "冬泉谷" }, { 722, "剃刀高地" }, { 1377, "希利苏斯" },
+            { 1497, "幽暗城" }, { 1519, "暴风城" }, { 1537, "铁炉堡" }, { 1637, "奥格瑞玛" },
+            { 1638, "雷霆崖" }, { 1657, "达纳苏斯" }, { 2597, "奥特兰克山谷" }, { 2817, "晶歌森林" },
+            { 3430, "永歌森林" }, { 3431, "逐日岛" }, { 3433, "幽魂之地" }, { 3483, "地狱火半岛" },
+            { 3487, "银月城" }, { 3518, "纳格兰" }, { 3519, "泰罗卡森林" }, { 3520, "影月谷" },
+            { 3521, "赞加沼泽" }, { 3522, "刀锋山" }, { 3523, "虚空风暴" }, { 3524, "秘蓝岛" },
+            { 3525, "秘血岛" }, { 3526, "埃门谷" }, { 3537, "北风苔原" }, { 3557, "埃索达" },
+            { 3703, "沙塔斯城" }, { 3711, "索拉查盆地" }, { 4080, "奎尔丹纳斯岛" }, { 4197, "冬拥湖" },
+            { 4395, "达拉然" },
+        };
+
+        auto it = zhZones.find(zoneId);
+        if (it != zhZones.end())
+            return it->second;
+
+        if (area && area->area_name[0] && *area->area_name[0])
+            return area->area_name[0];
+
+        return fallback;
+    }
+}
+
 #if defined(MOD_PLAYERBOTS)
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -618,7 +671,7 @@ PropDef const g_propCatalogue[] =
         if (QueryResult r = CharacterDatabase.Query(
                 "SELECT name FROM characters WHERE account = {} ORDER BY logout_time DESC LIMIT 1", accountId))
             return r->Fetch()[0].Get<std::string>();
-        return "Someone";
+        return "某位玩家";
     }
 
     bool CanPlayerAccessCamp(Player* p, Camp const& c)
@@ -858,57 +911,57 @@ PropDef const g_propCatalogue[] =
     {
         Map* map = p->GetMap();
         if (!map)
-            return "You cannot build here.";
+            return "无法在此处建立营地。";
 
         uint32 const mapId = map->GetId();
         uint32 const zoneId = p->GetZoneId();
 
         if (g_blacklistedMaps.count(mapId))
-            return "Building a camp is prohibited on this map.";
+            return "本地图禁止建立营地。";
 
         if (g_blacklistedZones.count(zoneId))
-            return "Building a camp is prohibited in this zone.";
+            return "本区域禁止建立营地。";
 
         if (map->Instanceable())
-            return "Not inside an instance. Find yourself a patch of the open world.";
+            return "副本内无法建立营地，请前往野外空地。";
         if (p->InBattleground() || p->InArena())
-            return "Not in a battleground.";
+            return "战场内无法进行此操作。";
 
         if (p->IsInWater() || p->IsUnderWater())
-            return "Not in the water.";
+            return "无法在水中建立营地。";
         if (p->IsFlying() || p->IsInFlight())
-            return "Come down to the ground first.";
+            return "请先落地再建立营地。";
         if (p->IsFalling())
-            return "Not in mid-air.";
+            return "空中无法进行此操作。";
         if (!p->IsAlive() || p->HasPlayerFlag(PLAYER_FLAGS_GHOST))
-            return "Not while you are dead.";
+            return "死亡状态下无法进行此操作。";
         if (p->IsInCombat())
-            return "Not while you are in combat.";
+            return "战斗状态下无法进行此操作。";
 
         if (p->GetTransport())
-            return "Not aboard a ship or a zeppelin.";
+            return "船只或飞艇上无法建立营地。";
 
         AreaTableEntry const* area = sAreaTableStore.LookupEntry(p->GetAreaId());
         if (!area)
-            return "This ground is too strange to build on.";
+            return "此地形无法建立营地。";
 
         if (area->flags & (AREA_FLAG_CAPITAL | AREA_FLAG_SLAVE_CAPITAL | AREA_FLAG_SLAVE_CAPITAL2))
-            return "Not inside a capital city. Somewhere quieter.";
+            return "主城内无法建立营地，请去安静的野外吧。";
         if (area->IsSanctuary())
-            return "Not in a sanctuary.";
+            return "安全区/圣殿内无法建立营地。";
         if (area->flags & (AREA_FLAG_ARENA | AREA_FLAG_ARENA_INSTANCE))
-            return "Not in an arena.";
+            return "竞技场内无法进行此操作。";
 
         if (!p->IsOutdoors())
-            return "Camps go under open sky. Step outside.";
+            return "营地只能建在露天区域，请走到室外。";
 
         float const groundZ = map->GetHeight(p->GetPhaseMask(),
             p->GetPositionX(), p->GetPositionY(), p->GetPositionZ(), true,
             MAX_FALL_DISTANCE);
         if (groundZ <= INVALID_HEIGHT)
-            return "There is no solid ground here.";
+            return "此处没有坚实的地面。";
         if (std::fabs(p->GetPositionZ() - groundZ) > 3.0f)
-            return "Stand on the ground itself, not above it.";
+            return "请站在地面上，不要悬空。";
 
         return nullptr;
     }
@@ -916,28 +969,28 @@ PropDef const g_propCatalogue[] =
     char const* CampTravelBlocker(Player* p)
     {
         if (p->IsInCombat())
-            return "Not while you are in combat.";
+            return "战斗状态下无法进行此操作。";
         if (p->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_FLEEING |
                             UNIT_STATE_CONFUSED | UNIT_STATE_ROOT))
-            return "You cannot concentrate well enough to travel.";
+            return "你当前状态无法集中精力传送。";
         if (!p->IsAlive())
-            return "Not while you are dead.";
+            return "死亡状态下无法进行此操作。";
         if (p->HasPlayerFlag(PLAYER_FLAGS_GHOST))
-            return "Not while you are a ghost - find your body first.";
+            return "灵魂状态下无法传送，请先找回尸体。";
         if (p->IsBeingTeleported())
-            return "You are already travelling.";
+            return "你正在传送中。";
         if (p->IsInFlight())
-            return "Not while you are in flight.";
+            return "飞行途中无法传送。";
         if (p->IsFalling())
-            return "Not in mid-air.";
+            return "空中无法进行此操作。";
         if (p->InBattleground())
-            return "Not from a battleground.";
+            return "战场内无法传送。";
         if (p->InArena())
-            return "Not from an arena.";
+            return "竞技场内无法传送。";
         if (p->IsSpectator())
-            return "Not while spectating.";
+            return "观战状态下无法传送。";
         if (p->GetMap() && p->GetMap()->Instanceable())
-            return "Not from inside an instance.";
+            return "副本内无法传送。";
         return nullptr;
     }
 
@@ -1038,7 +1091,7 @@ PropDef const g_propCatalogue[] =
         {
             std::string const ownerName = GetCampOwnerName(best->accountId);
             ChatHandler(p->GetSession()).PSendSysMessage(
-                "|cff00ff00[Camp]|r Welcome to |cffffff00{}'s|r camp: \"{}\"", ownerName, best->greeting);
+                "|cff00ff00[营地]|r 欢迎来到 |cffffff00{}|r 的营地：\"{}\"", ownerName, best->greeting);
             st.lastGreetedCamp = best->accountId;
         }
 
@@ -1228,13 +1281,13 @@ namespace WarbandCamp
         GameObjectTemplate const* info = sObjectMgr->GetGameObjectTemplate(entry);
         if (!info)
         {
-            outError = "Unknown GameObject entry.";
+            outError = "未知的物件编号。";
             return false;
         }
 
         if (!info->displayId || !sGameObjectDisplayInfoStore.LookupEntry(info->displayId))
         {
-            outError = "GameObject has no valid 3D display model.";
+            outError = "该物件没有可用的 3D 模型。";
             return false;
         }
 
@@ -1249,12 +1302,12 @@ namespace WarbandCamp
             case GAMEOBJECT_TYPE_MAILBOX:
                 if (!g_enableMailbox.load())
                 {
-                    outError = "Mailboxes are disabled on this realm.";
+                    outError = "本服已禁用营地邮箱。";
                     return false;
                 }
                 return true;
             default:
-                outError = "That object type cannot be placed in a player camp.";
+                outError = "该类型的物件无法摆放在玩家营地中。";
                 return false;
         }
     }
@@ -1398,7 +1451,7 @@ namespace WarbandCamp
     {
         if (!player)
         {
-            outError = "Invalid player.";
+            outError = "无效的玩家。";
             return 0;
         }
 
@@ -1406,7 +1459,7 @@ namespace WarbandCamp
 
         if (!g_enabled.load())
         {
-            outError = "Warband Camp system is currently disabled.";
+            outError = "本服暂未启用战团营地功能。";
             return 0;
         }
 
@@ -1414,19 +1467,19 @@ namespace WarbandCamp
         Camp* camp = FindCamp(accountId);
         if (!camp)
         {
-            outError = "You have no camp. Use .camp claim to establish one.";
+            outError = "你还没有建立战团营地，请先输入 .camp claim 建立。";
             return 0;
         }
 
         if (player->GetMapId() != camp->map)
         {
-            outError = "You are not on your camp map.";
+            outError = "你不在自己的营地所在地图。";
             return 0;
         }
 
         if (Dist2D(camp->x, camp->y, x, y) > CAMP_RADIUS)
         {
-            outError = "Target location is outside your camp boundaries.";
+            outError = "目标位置超出你的营地范围。";
             return 0;
         }
 
@@ -1438,7 +1491,7 @@ namespace WarbandCamp
         {
             if (!g_enableMailbox.load())
             {
-                outError = "Mailboxes are disabled on this realm.";
+                outError = "本服已禁用营地邮箱。";
                 return 0;
             }
 
@@ -1446,7 +1499,7 @@ namespace WarbandCamp
             {
                 if (obj.entry == 142103)
                 {
-                    outError = "You already have a mailbox in your camp (limit: 1).";
+                    outError = "你的营地里已经有邮箱了（上限：1 个）。";
                     return 0;
                 }
             }
@@ -1456,7 +1509,7 @@ namespace WarbandCamp
         uint32 const maxProps = g_maxProps.load();
         if (maxProps && count >= maxProps)
         {
-            outError = Acore::StringFormat("Your camp is full ({} objects). Remove something first.", maxProps);
+            outError = Acore::StringFormat("你的营地已满（上限 {} 件）。请先收起部分物件。", maxProps);
             return 0;
         }
 
@@ -1478,7 +1531,7 @@ namespace WarbandCamp
 
         if (!id)
         {
-            outError = "Failed to save camp object to database.";
+            outError = "营地物件保存到数据库失败。";
             return 0;
         }
 
@@ -1491,7 +1544,7 @@ namespace WarbandCamp
         if (!guid)
         {
             CharacterDatabase.Execute("DELETE FROM mod_warband_camp_object WHERE id = {}", id);
-            outError = "Failed to spawn object in the world.";
+            outError = "在世界中生成该物件失败。";
             return 0;
         }
 
@@ -1524,7 +1577,7 @@ namespace WarbandCamp
     {
         if (!player)
         {
-            outError = "Invalid player.";
+            outError = "无效的玩家。";
             return false;
         }
 
@@ -1552,26 +1605,26 @@ namespace WarbandCamp
 
         if (!targetObj || !owningCamp)
         {
-            outError = "Camp object not found.";
+            outError = "未找到该营地物件。";
             return false;
         }
 
         if (!isGM && targetObj->accountId != accountId)
         {
-            outError = "You can only move objects in your own camp.";
+            outError = "你只能移动自己营地里的物件。";
             return false;
         }
 
         if (Dist2D(owningCamp->x, owningCamp->y, x, y) > CAMP_RADIUS)
         {
-            outError = "Cannot move object outside camp perimeter.";
+            outError = "无法将物件移动到营地范围之外。";
             return false;
         }
 
         Map* map = player->GetMap();
         if (!map || map->GetId() != owningCamp->map)
         {
-            outError = "Object is on a different map.";
+            outError = "该物件不在当前地图。";
             return false;
         }
 
@@ -1604,7 +1657,7 @@ namespace WarbandCamp
     {
         if (!player || scale <= 0.0f)
         {
-            outError = "Invalid scale.";
+            outError = "无效的缩放比例。";
             return false;
         }
 
@@ -1632,13 +1685,13 @@ namespace WarbandCamp
 
         if (!targetObj || !owningCamp)
         {
-            outError = "Camp object not found.";
+            outError = "未找到该营地物件。";
             return false;
         }
 
         if (!isGM && targetObj->accountId != accountId)
         {
-            outError = "You can only scale objects in your own camp.";
+            outError = "你只能缩放自己营地里的物件。";
             return false;
         }
 
@@ -1671,7 +1724,7 @@ namespace WarbandCamp
     {
         if (!player)
         {
-            outError = "Invalid player.";
+            outError = "无效的玩家。";
             return false;
         }
 
@@ -1701,14 +1754,14 @@ namespace WarbandCamp
 
         if (!found || !owningCamp)
         {
-            outError = "Camp object not found.";
+            outError = "未找到该营地物件。";
             return false;
         }
 
         uint32 const ownerAccount = owningCamp->objects[objIdx].accountId;
         if (!isGM && ownerAccount != accountId)
         {
-            outError = "You can only delete objects in your own camp.";
+            outError = "你只能删除自己营地里的物件。";
             return false;
         }
 
@@ -1814,7 +1867,7 @@ public:
 
         if (!g_enabled.load())
         {
-            handler->SendSysMessage("Warband Camps are not enabled on this realm.");
+            handler->SendSysMessage("本服暂未启用战团营地功能。");
             return false;
         }
         return true;
@@ -1822,30 +1875,28 @@ public:
 
     static void DescribeCamp(ChatHandler* handler, Camp const& c)
     {
-        char const* zone = "somewhere";
-        if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(c.zoneId))
-            zone = area->area_name[0];
+        char const* zone = GetLocalizedZoneName(handler, c.zoneId, "未知区域");
 
         uint32 const props = static_cast<uint32>(c.objects.size() + c.creatures.size());
 
-        char const* privStr = "Public";
+        char const* privStr = "公开";
         if (c.privacy == PRIVACY_PARTY)
-            privStr = "Party Only";
+            privStr = "仅限小队";
         else if (c.privacy == PRIVACY_GUILD)
-            privStr = "Guild Only";
+            privStr = "仅限公会";
         else if (c.privacy == PRIVACY_PRIVATE)
-            privStr = "Private";
+            privStr = "仅限自己";
 
         uint32 const maxProps = g_maxProps.load();
         if (maxProps)
-            handler->PSendSysMessage("Your Warband Camp is in |cffffff00{}|r (Privacy: |cffffff00{}|r), with {} of {} things set up.",
+            handler->PSendSysMessage("你的战团营地位于 |cffffff00{}|r（权限：|cffffff00{}|r），已摆放 {} / {} 件物件。",
                 zone, privStr, props, maxProps);
         else
-            handler->PSendSysMessage("Your Warband Camp is in |cffffff00{}|r (Privacy: |cffffff00{}|r), with {} things set up.",
+            handler->PSendSysMessage("你的战团营地位于 |cffffff00{}|r（权限：|cffffff00{}|r），已摆放 {} 件物件。",
                 zone, privStr, props);
 
         if (!c.greeting.empty())
-            handler->PSendSysMessage("Greeting message: \"|cff00ff00{}|r\"", c.greeting);
+            handler->PSendSysMessage("迎宾语：\"|cff00ff00{}|r\"", c.greeting);
     }
 
     static bool HandleCampStatusCommand(ChatHandler* handler)
@@ -1859,13 +1910,13 @@ public:
         Camp const* c = FindCamp(me->GetSession()->GetAccountId());
         if (!c)
         {
-            handler->SendSysMessage("You have no Warband Camp yet. Stand somewhere you like and use |cffffff00.camp claim|r.");
-            handler->SendSysMessage("A camp belongs to your account, so every character you own shares it.");
+            handler->SendSysMessage("你还没有建立战团营地。找个喜欢的地方，输入 |cffffff00.camp claim|r 即可建立。");
+            handler->SendSysMessage("营地归属你的账号，账号下所有角色共享同一处营地。");
             return true;
         }
 
         DescribeCamp(handler, *c);
-        handler->SendSysMessage("|cffffff00.camp go|r to travel there, |cffffff00.camp props|r to see what you can put up.");
+        handler->SendSysMessage("输入 |cffffff00.camp go|r 可传送回营地，输入 |cffffff00.camp props|r 可查看可摆放的物件。");
         return true;
     }
 
@@ -1881,7 +1932,7 @@ public:
         if (Camp const* existing = FindCamp(accountId))
         {
             DescribeCamp(handler, *existing);
-            handler->SendSysMessage("Give it up with |cffffff00.camp leave|r first if you want to move.");
+            handler->SendSysMessage("如果想搬迁，请先输入 |cffffff00.camp leave|r 拔营放弃当前营地。");
             return true;
         }
 
@@ -1901,7 +1952,7 @@ public:
                 continue;
             if (Dist2D(c.x, c.y, x, y) < CAMP_MIN_SEPARATION)
             {
-                handler->SendSysMessage("Somebody else is camped too close to here. Walk a little further and try again.");
+                handler->SendSysMessage("附近离其他玩家的营地太近了，请再走远一点试试。");
                 return true;
             }
         }
@@ -1909,7 +1960,7 @@ public:
         uint8 const bit = PickPhaseBit(mapId, x, y);
         if (!bit)
         {
-            handler->SendSysMessage("This corner of the world is crowded with camps. Try somewhere further out.");
+            handler->SendSysMessage("这片区域的营地已经太多了，请换个偏远一点的地方试试。");
             return true;
         }
 
@@ -1935,7 +1986,7 @@ public:
             "SELECT phase_bit FROM mod_warband_camp WHERE account_id = {}", accountId);
         if (!r)
         {
-            handler->SendSysMessage("Your claim could not be recorded. Please tell an administrator.");
+            handler->SendSysMessage("营地建档失败，请联系管理员处理。");
             LOG_ERROR("server", "[warbandcamp] claim write failed for account {}", accountId);
             return true;
         }
@@ -1943,12 +1994,10 @@ public:
 
         g_camps.push_back(c);
 
-        char const* zone = "here";
-        if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(c.zoneId))
-            zone = area->area_name[0];
+        char const* zone = GetLocalizedZoneName(handler, c.zoneId, "此处");
 
-        handler->PSendSysMessage("This ground is yours. Your Warband Camp stands in |cffffff00{}|r.", zone);
-        handler->SendSysMessage("Put something up with |cffffff00.camp place campfire|r - |cffffff00.camp props|r lists the rest.");
+        handler->PSendSysMessage("这块土地归你了！你的战团营地已建立在 |cffffff00{}|r。", zone);
+        handler->SendSysMessage("输入 |cffffff00.camp place campfire|r 可摆出篝火，输入 |cffffff00.camp props|r 查看全部可摆放物件。");
 
         LOG_INFO("server", "[warbandcamp] account {} ({}) claimed map {} ({:.1f}, {:.1f}) zone {} phase bit {}",
             accountId, me->GetName(), c.map, c.x, c.y, c.zoneId, c.phaseBit);
@@ -1967,7 +2016,7 @@ public:
         Camp const* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp yet. Stand somewhere you like and use |cffffff00.camp claim|r.");
+            handler->SendSysMessage("你还没有建立营地。找个喜欢的地方，输入 |cffffff00.camp claim|r 即可建立。");
             return true;
         }
         Camp const camp = *found;
@@ -1982,14 +2031,14 @@ public:
         auto const it = g_goCooldown.find(accountId);
         if (it != g_goCooldown.end() && now < it->second)
         {
-            handler->PSendSysMessage("You must rest before travelling again ({} seconds).",
+            handler->PSendSysMessage("传送冷却中，请等待 {} 秒后再试。",
                 uint32(it->second - now));
             return true;
         }
 
         if (!me->TeleportTo(camp.map, camp.x, camp.y, camp.z, camp.o))
         {
-            handler->SendSysMessage("Something is keeping you here - you cannot travel right now.");
+            handler->SendSysMessage("你当前状态受限，暂时无法传送。");
             return true;
         }
 
@@ -2009,7 +2058,7 @@ public:
         Camp const* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp to give up.");
+            handler->SendSysMessage("你当前没有可以放弃的营地。");
             return true;
         }
         Camp const camp = *found;
@@ -2017,8 +2066,8 @@ public:
         if (!confirm || *confirm != "confirm")
         {
             DescribeCamp(handler, camp);
-            handler->SendSysMessage("|cffff2020This cannot be undone|r - everything you set up there is lost.");
-            handler->SendSysMessage("Type |cffffff00.camp leave confirm|r if you are sure.");
+            handler->SendSysMessage("|cffff2020此操作不可撤销|r——你在营地中摆放的所有物件都会被清空。");
+            handler->SendSysMessage("确认要拔营，请输入 |cffffff00.camp leave confirm|r。");
             return true;
         }
 
@@ -2075,7 +2124,7 @@ public:
                 if (Player* other = ObjectAccessor::FindPlayer(guid))
                     ClearCampPhase(other, st);
 
-        handler->SendSysMessage("You have struck camp. The ground is free again.");
+        handler->SendSysMessage("你已拔营解散，这片空地已恢复自由。");
         LOG_INFO("server", "[warbandcamp] account {} ({}) released its camp", accountId, me->GetName());
         return true;
     }
@@ -2088,7 +2137,7 @@ public:
 
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
 
-        handler->SendSysMessage("Things you can put up at your camp:");
+        handler->SendSysMessage("你的营地可摆放以下物件：");
 
         std::string line;
         uint32 n = 0;
@@ -2106,8 +2155,8 @@ public:
         if (!line.empty())
             handler->SendSysMessage(line);
 
-        handler->SendSysMessage("Stand where you want it and use |cffffff00.camp place <name> [angle]|r.");
-        handler->SendSysMessage("Turn the thing nearest you with |cffffff00.camp rotate|r (45 degrees right), |cffffff00.camp rotate <degrees>|r or |cffffff00.camp rotate face|r.");
+        handler->SendSysMessage("站到想摆放的位置，输入 |cffffff00.camp place <名称> [角度]|r。");
+        handler->SendSysMessage("旋转最近物件：|cffffff00.camp rotate|r（右转 45 度）、|cffffff00.camp rotate <角度>|r 或 |cffffff00.camp rotate face|r。");
         return true;
     }
 
@@ -2123,7 +2172,7 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp yet. Stand somewhere you like and use |cffffff00.camp claim|r.");
+            handler->SendSysMessage("你还没有建立营地。找个喜欢的地方，输入 |cffffff00.camp claim|r 即可建立。");
             return true;
         }
         Camp const camp = *found;
@@ -2132,7 +2181,7 @@ public:
 
         if (!what || what->empty())
         {
-            handler->SendSysMessage("Place what? |cffffff00.camp props|r lists everything.");
+            handler->SendSysMessage("要摆放什么？输入 |cffffff00.camp props|r 查看全部列表。");
             return true;
         }
 
@@ -2143,7 +2192,7 @@ public:
         PropDef const* def = FindProp(key);
         if (!def)
         {
-            handler->PSendSysMessage("There is no '{}'. Try |cffffff00.camp props|r.", key);
+            handler->PSendSysMessage("未找到名为 '{}' 的物件，请输入 |cffffff00.camp props|r 查看。", key);
             return true;
         }
 
@@ -2152,7 +2201,7 @@ public:
         {
             if (!g_enableMailbox.load())
             {
-                handler->SendSysMessage("Mailboxes are disabled on this realm.");
+                handler->SendSysMessage("本服已禁用营地邮箱。");
                 return true;
             }
 
@@ -2160,7 +2209,7 @@ public:
             {
                 if (obj.entry == 142103)
                 {
-                    handler->SendSysMessage("You already have a mailbox in your camp. (Limit: 1)");
+                    handler->SendSysMessage("你的营地里已经有邮箱了（上限：1 个）。");
                     return true;
                 }
             }
@@ -2173,7 +2222,7 @@ public:
             {
                 if (cr.entry == def->entry)
                 {
-                    handler->PSendSysMessage("You already have |cffffff00{}|r in your camp. (Limit: 1)", def->label);
+                    handler->PSendSysMessage("你的营地里已经有 |cffffff00{}|r 了（上限：1 个）。", def->label);
                     return true;
                 }
             }
@@ -2182,13 +2231,13 @@ public:
         if (me->GetMapId() != campMap ||
             Dist2D(camp.x, camp.y, me->GetPositionX(), me->GetPositionY()) > CAMP_PROP_RADIUS)
         {
-            handler->SendSysMessage("You have to be standing in your camp. |cffffff00.camp go|r will take you there.");
+            handler->SendSysMessage("你必须先站在自己的营地里。输入 |cffffff00.camp go|r 可传送回去。");
             return true;
         }
 
         if (me->IsInWater() || me->IsFlying() || me->IsInFlight() || me->IsFalling())
         {
-            handler->SendSysMessage("Put your feet on the ground first.");
+            handler->SendSysMessage("请先站到地面上再摆放。");
             return true;
         }
 
@@ -2197,7 +2246,7 @@ public:
         uint32 const maxProps = g_maxProps.load();
         if (maxProps && count >= maxProps)
         {
-            handler->PSendSysMessage("Your camp is full ({} things). Take something down with |cffffff00.camp remove|r.",
+            handler->PSendSysMessage("你的营地已满（上限 {} 件）。请先用 |cffffff00.camp remove|r 收起部分物件。",
                 maxProps);
             return true;
         }
@@ -2206,7 +2255,7 @@ public:
         auto const cd = g_propCooldown.find(accountId);
         if (cd != g_propCooldown.end() && now < cd->second)
         {
-            handler->SendSysMessage("Steady on - one thing at a time.");
+            handler->SendSysMessage("别太急，一次摆放一件就好。");
             return true;
         }
 
@@ -2231,7 +2280,7 @@ public:
         {
             x = me->GetPositionX();
             y = me->GetPositionY();
-            handler->SendSysMessage("That is right on the edge of your camp, so it went down at your feet.");
+            handler->SendSysMessage("你站在营地边缘，物件已直接摆放到你的脚下。");
         }
 
         float z = me->GetPositionZ();
@@ -2261,7 +2310,7 @@ public:
 
             if (!id)
             {
-                handler->SendSysMessage("That could not be saved. Please tell an administrator.");
+                handler->SendSysMessage("保存失败，请联系管理员处理。");
                 return true;
             }
 
@@ -2270,7 +2319,7 @@ public:
             {
                 CharacterDatabase.DirectExecute(
                     "DELETE FROM mod_warband_camp_creature WHERE id = {}", id);
-                handler->SendSysMessage("That would not stand up here. Try a step to one side.");
+                handler->SendSysMessage("这里放不下，往旁边挪一步再试试。");
                 return true;
             }
 
@@ -2292,9 +2341,9 @@ public:
             found->creatures.push_back(cr);
 
             if (maxProps)
-                handler->PSendSysMessage("|cffffff00{}|r stationed ({} of {}).", def->label, count + 1, maxProps);
+                handler->PSendSysMessage("已安置 |cffffff00{}|r（{} / {}）。", def->label, count + 1, maxProps);
             else
-                handler->PSendSysMessage("|cffffff00{}|r stationed ({} so far).", def->label, count + 1);
+                handler->PSendSysMessage("已安置 |cffffff00{}|r（当前共 {} 件）。", def->label, count + 1);
             return true;
         }
 
@@ -2311,7 +2360,7 @@ public:
 
         if (!id)
         {
-            handler->SendSysMessage("That could not be saved. Please tell an administrator.");
+            handler->SendSysMessage("保存失败，请联系管理员处理。");
             LOG_ERROR("server", "[warbandcamp] prop insert failed for account {} (entry {})",
                 accountId, def->entry);
             return true;
@@ -2322,7 +2371,7 @@ public:
         {
             CharacterDatabase.DirectExecute(
                 "DELETE FROM mod_warband_camp_object WHERE id = {}", id);
-            handler->SendSysMessage("That would not stand up here. Try a step to one side.");
+            handler->SendSysMessage("这里放不下，往旁边挪一步再试试。");
             return true;
         }
 
@@ -2353,9 +2402,9 @@ public:
             GOMove::SendAdd(me, id);
 
         if (maxProps)
-            handler->PSendSysMessage("|cffffff00{}|r set up ({} of {}).", def->label, count + 1, maxProps);
+            handler->PSendSysMessage("已摆放 |cffffff00{}|r（{} / {}）。", def->label, count + 1, maxProps);
         else
-            handler->PSendSysMessage("|cffffff00{}|r set up ({} so far).", def->label, count + 1);
+            handler->PSendSysMessage("已摆放 |cffffff00{}|r（当前共 {} 件）。", def->label, count + 1);
         return true;
     }
 
@@ -2371,7 +2420,7 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp.");
+            handler->SendSysMessage("你还没有建立营地。");
             return true;
         }
 
@@ -2403,7 +2452,7 @@ public:
 
         if (!targetId)
         {
-            handler->SendSysMessage("There are no recent items to undo.");
+            handler->SendSysMessage("没有可以撤销的最近物件。");
             return true;
         }
 
@@ -2450,7 +2499,7 @@ public:
             if (def.entry == entry)
                 label = def.label;
 
-        handler->PSendSysMessage("|cffffff00{}|r packed away.", label);
+        handler->PSendSysMessage("已收起 |cffffff00{}|r。", label);
         return true;
     }
 
@@ -2479,10 +2528,10 @@ public:
                 double const deg = std::strtod(a.c_str(), &end);
                 if (end == a.c_str() || *end != '\0' || !std::isfinite(deg) || std::fabs(deg) > 360.0)
                 {
-                    handler->SendSysMessage("Use |cffffff00.camp rotate|r, "
-                        "|cffffff00.camp rotate <degrees>|r (-360 to 360), "
-                        "|cffffff00.camp rotate left|r / |cffffff00right|r or "
-                        "|cffffff00.camp rotate face|r.");
+                    handler->SendSysMessage("用法：|cffffff00.camp rotate|r、"
+                        "|cffffff00.camp rotate <角度>|r（-360 到 360）、"
+                        "|cffffff00.camp rotate left|r / |cffffff00right|r 或 "
+                        "|cffffff00.camp rotate face|r。");
                     return true;
                 }
                 delta = -float(deg * M_PI / 180.0);
@@ -2495,14 +2544,14 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp.");
+            handler->SendSysMessage("你还没有建立营地。");
             return true;
         }
 
         if (me->GetMapId() != found->map ||
             Dist2D(found->x, found->y, me->GetPositionX(), me->GetPositionY()) > CAMP_RADIUS)
         {
-            handler->SendSysMessage("You have to be standing in your camp.");
+            handler->SendSysMessage("你必须先站在自己的营地里。");
             return true;
         }
 
@@ -2510,7 +2559,7 @@ public:
         auto const cd = g_propCooldown.find(accountId);
         if (cd != g_propCooldown.end() && now < cd->second)
         {
-            handler->SendSysMessage("Give it a moment.");
+            handler->SendSysMessage("操作太快了，请稍等一下。");
             return true;
         }
 
@@ -2560,7 +2609,7 @@ public:
 
         if (!bestId)
         {
-            handler->SendSysMessage("Stand closer to whatever you want to turn.");
+            handler->SendSysMessage("请走近你要旋转的物件再试。");
             return true;
         }
 
@@ -2611,13 +2660,13 @@ public:
             }
             else
             {
-                handler->PSendSysMessage("|cffffff00{}|r will show its new facing the next time you walk into your camp.", label);
+                handler->PSendSysMessage("|cffffff00{}|r 的新朝向将在你下次进入营地时生效。", label);
                 return true;
             }
         }
 
         g_propCooldown[accountId] = now + 1;
-        handler->PSendSysMessage("|cffffff00{}|r turned.", label);
+        handler->PSendSysMessage("|cffffff00{}|r 已旋转。", label);
         return true;
     }
 
@@ -2634,7 +2683,7 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp.");
+            handler->SendSysMessage("你还没有建立营地。");
             return true;
         }
         Camp const camp = *found;
@@ -2642,13 +2691,13 @@ public:
         if (me->GetMapId() != camp.map ||
             Dist2D(camp.x, camp.y, me->GetPositionX(), me->GetPositionY()) > CAMP_RADIUS)
         {
-            handler->SendSysMessage("You have to be standing in your camp.");
+            handler->SendSysMessage("你必须先站在自己的营地里。");
             return true;
         }
 
         if (found->objects.empty() && found->creatures.empty())
         {
-            handler->SendSysMessage("There is nothing set up here yet.");
+            handler->SendSysMessage("营地里还没有摆放任何物件。");
             return true;
         }
 
@@ -2688,7 +2737,7 @@ public:
 
         if (!bestId)
         {
-            handler->SendSysMessage("Stand closer to whatever you want to take down.");
+            handler->SendSysMessage("请走近你要收起的物件再试。");
             return true;
         }
 
@@ -2718,7 +2767,7 @@ public:
             if (def.entry == bestEntry)
                 label = def.label;
 
-        handler->PSendSysMessage("|cffffff00{}|r packed away.", label);
+        handler->PSendSysMessage("已收起 |cffffff00{}|r。", label);
         return true;
     }
 
@@ -2733,7 +2782,7 @@ public:
 
         if (!g_enableTrainingDummy.load())
         {
-            handler->SendSysMessage("Training Dummies are disabled on this realm.");
+            handler->SendSysMessage("本服已禁用营地训练假人。");
             return true;
         }
 
@@ -2743,7 +2792,7 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp. Stand somewhere you like and use |cffffff00.camp claim|r.");
+            handler->SendSysMessage("你还没有建立营地。找个喜欢的地方，输入 |cffffff00.camp claim|r 即可建立。");
             return true;
         }
         Camp const camp = *found;
@@ -2751,7 +2800,7 @@ public:
         if (me->GetMapId() != camp.map ||
             Dist2D(camp.x, camp.y, me->GetPositionX(), me->GetPositionY()) > CAMP_PROP_RADIUS)
         {
-            handler->SendSysMessage("You have to be standing in your camp.");
+            handler->SendSysMessage("你必须先站在自己的营地里。");
             return true;
         }
 
@@ -2774,7 +2823,7 @@ public:
 
             CharacterDatabase.Execute(
                 "DELETE FROM mod_warband_camp_creature WHERE account_id = {} AND entry IN (31143, 31144, 31146, 50514, 50515, 50516)", accountId);
-            handler->SendSysMessage("Training Dummy packed away.");
+            handler->SendSysMessage("已收起训练假人。");
             return true;
         }
 
@@ -2839,7 +2888,7 @@ public:
             found->creatures.push_back(cr);
         }
 
-        handler->PSendSysMessage("|cffffff00{}|r stationed.", label);
+        handler->PSendSysMessage("已安置 |cffffff00{}|r。", label);
         return true;
     }
 
@@ -2855,16 +2904,16 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp. Use |cffffff00.camp claim|r first.");
+            handler->SendSysMessage("你还没有建立营地，请先输入 |cffffff00.camp claim|r 建立。");
             return true;
         }
 
         if (!message || message->empty())
         {
             if (found->greeting.empty())
-                handler->SendSysMessage("Your camp has no greeting message. Use |cffffff00.camp message <text>|r.");
+                handler->SendSysMessage("你的营地还没有设置迎宾语。输入 |cffffff00.camp message <内容>|r 进行设置。");
             else
-                handler->PSendSysMessage("Current greeting: \"|cff00ff00{}|r\". (Use |cffffff00.camp message clear|r to remove)",
+                handler->PSendSysMessage("当前迎宾语：\"|cff00ff00{}|r\"（输入 |cffffff00.camp message clear|r 可清除）",
                     found->greeting);
             return true;
         }
@@ -2874,7 +2923,7 @@ public:
             found->greeting.clear();
             CharacterDatabase.DirectExecute(
                 "UPDATE mod_warband_camp SET greeting = '' WHERE account_id = {}", accountId);
-            handler->SendSysMessage("Greeting message cleared.");
+            handler->SendSysMessage("迎宾语已清除。");
             return true;
         }
 
@@ -2889,7 +2938,7 @@ public:
             "UPDATE mod_warband_camp SET greeting = '{}' WHERE account_id = {}",
             escapedText, accountId);
 
-        handler->PSendSysMessage("Greeting set to: \"|cff00ff00{}|r\"", text);
+        handler->PSendSysMessage("迎宾语已设置为：\"|cff00ff00{}|r\"", text);
         return true;
     }
 
@@ -2905,21 +2954,21 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp. Use |cffffff00.camp claim|r first.");
+            handler->SendSysMessage("你还没有建立营地，请先输入 |cffffff00.camp claim|r 建立。");
             return true;
         }
 
         if (!mode || mode->empty())
         {
-            char const* privStr = "Public";
+            char const* privStr = "公开";
             if (found->privacy == PRIVACY_PARTY)
-                privStr = "Party Only";
+                privStr = "仅限小队";
             else if (found->privacy == PRIVACY_GUILD)
-                privStr = "Guild Only";
+                privStr = "仅限公会";
             else if (found->privacy == PRIVACY_PRIVATE)
-                privStr = "Private";
+                privStr = "仅限自己";
 
-            handler->PSendSysMessage("Current camp privacy: |cffffff00{}|r. Options: |cffffff00public|r, |cffffff00party|r, |cffffff00guild|r, |cffffff00private|r.", privStr);
+            handler->PSendSysMessage("当前营地权限：|cffffff00{}|r。可选：|cffffff00public|r（公开）、|cffffff00party|r（仅小队）、|cffffff00guild|r（仅公会）、|cffffff00private|r（仅自己）。", privStr);
             return true;
         }
 
@@ -2946,7 +2995,7 @@ public:
         }
         else if (m != "public")
         {
-            handler->SendSysMessage("Invalid privacy mode. Choose from: public, party, guild, private.");
+            handler->SendSysMessage("无效的权限模式。可选：public、party、guild、private。");
             return true;
         }
 
@@ -2955,7 +3004,7 @@ public:
             "UPDATE mod_warband_camp SET privacy = {} WHERE account_id = {}",
             newPriv, accountId);
 
-        handler->PSendSysMessage("Camp privacy updated to: |cffffff00{}|r.", label);
+        handler->PSendSysMessage("营地访问权限已更新为：|cffffff00{}|r。", label);
         return true;
     }
 
@@ -2969,14 +3018,14 @@ public:
 
         if (!who || who->empty())
         {
-            handler->SendSysMessage("Visit whose camp? |cffffff00.camp visit <name>|r, and |cffffff00.camp list|r shows who is camped nearby.");
+            handler->SendSysMessage("要拜访谁的营地？请输入 |cffffff00.camp visit <角色名>|r，或用 |cffffff00.camp list|r 查看附近营地。");
             return true;
         }
 
         std::string name = *who;
         if (!normalizePlayerName(name))
         {
-            handler->SendSysMessage("That is not a name.");
+            handler->SendSysMessage("这不是一个有效的角色名。");
             return true;
         }
 
@@ -2985,27 +3034,27 @@ public:
 
         if (!targetAccount)
         {
-            handler->PSendSysMessage("No character called {} on this realm.", name);
+            handler->PSendSysMessage("本服没有名为 {} 的角色。", name);
             return true;
         }
 
         Camp const* found = FindCamp(targetAccount);
         if (!found)
         {
-            handler->PSendSysMessage("{} has not claimed a camp.", name);
+            handler->PSendSysMessage("{} 还没有建立营地。", name);
             return true;
         }
         Camp const camp = *found;
 
         if (camp.accountId == me->GetSession()->GetAccountId())
         {
-            handler->SendSysMessage("That is your own camp - |cffffff00.camp go|r.");
+            handler->SendSysMessage("这就是你自己的营地，请输入 |cffffff00.camp go|r。");
             return true;
         }
 
         if (!CanPlayerAccessCamp(me, camp))
         {
-            handler->PSendSysMessage("{}'s camp is set to private access.", name);
+            handler->PSendSysMessage("{} 的营地当前未对你开放访问。", name);
             return true;
         }
 
@@ -3020,7 +3069,7 @@ public:
         auto const it = g_goCooldown.find(accountId);
         if (it != g_goCooldown.end() && now < it->second)
         {
-            handler->PSendSysMessage("You must rest before travelling again ({} seconds).",
+            handler->PSendSysMessage("传送冷却中，请等待 {} 秒后再试。",
                 uint32(it->second - now));
             return true;
         }
@@ -3038,12 +3087,12 @@ public:
 
         if (!me->TeleportTo(camp.map, ax, ay, az, std::atan2(camp.y - ay, camp.x - ax)))
         {
-            handler->SendSysMessage("Something is keeping you here - you cannot travel right now.");
+            handler->SendSysMessage("你当前状态受限，暂时无法传送。");
             return true;
         }
 
         g_goCooldown[accountId] = now + CAMP_GO_COOLDOWN_SECONDS;
-        handler->PSendSysMessage("Travelling to {}'s camp.", name);
+        handler->PSendSysMessage("正在前往 {} 的营地……", name);
         return true;
     }
 
@@ -3057,7 +3106,7 @@ public:
 
         if (g_camps.empty())
         {
-            handler->SendSysMessage("Nobody has claimed a camp yet. You could be first - |cffffff00.camp claim|r.");
+            handler->SendSysMessage("目前还没有人建立营地，输入 |cffffff00.camp claim|r 成为第一个吧！");
             return true;
         }
 
@@ -3077,7 +3126,7 @@ public:
         std::sort(nearby.begin(), nearby.end(),
             [](auto const& a, auto const& b) { return a.first < b.first; });
 
-        handler->PSendSysMessage("{} camps accessible on this continent, {} in the world:",
+        handler->PSendSysMessage("当前大陆有 {} 处可访问营地（全服共 {} 处）：",
             uint32(nearby.size()), uint32(g_camps.size()));
 
         uint32 shown = 0;
@@ -3088,18 +3137,16 @@ public:
 
             std::string const owner = GetCampOwnerName(c.accountId);
 
-            char const* zone = "somewhere";
-            if (AreaTableEntry const* area = sAreaTableStore.LookupEntry(c.zoneId))
-                zone = area->area_name[0];
+            char const* zone = GetLocalizedZoneName(handler, c.zoneId, "未知区域");
 
-            handler->PSendSysMessage("  |cffffff00{}|r in {} ({} yards away)",
+            handler->PSendSysMessage("  |cffffff00{}|r · 位于 {}（距离 {} 码）",
                 owner, zone, uint32(dist));
         }
 
         if (nearby.size() > shown)
-            handler->PSendSysMessage("  ...and {} more.", uint32(nearby.size() - shown));
+            handler->PSendSysMessage("  ……还有 {} 处。", uint32(nearby.size() - shown));
 
-        handler->SendSysMessage("|cffffff00.camp visit <name>|r to go and have a look.");
+        handler->SendSysMessage("输入 |cffffff00.camp visit <角色名>|r 可前往拜访。");
         return true;
     }
 
@@ -3115,7 +3162,7 @@ public:
         Camp* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("Claim a camp first, somewhere flat and open.");
+            handler->SendSysMessage("请先找一块平坦开阔的空地建立营地。");
             return true;
         }
         Camp const camp = *found;
@@ -3123,7 +3170,7 @@ public:
         if (me->GetMapId() != camp.map ||
             Dist2D(camp.x, camp.y, me->GetPositionX(), me->GetPositionY()) > CAMP_RADIUS)
         {
-            handler->SendSysMessage("Stand in your camp first - |cffffff00.camp go|r.");
+            handler->SendSysMessage("请先站在你的营地里（|cffffff00.camp go|r）。");
             return true;
         }
 
@@ -3251,7 +3298,7 @@ public:
             return true;
 
 #if !defined(MOD_PLAYERBOTS)
-        handler->SendSysMessage("The warband alts feature requires mod-playerbots to be installed.");
+        handler->SendSysMessage("战团小号围坐功能需要启用玩家机器人模块。");
         return true;
 #else
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
@@ -3260,7 +3307,7 @@ public:
         Camp const* found = FindCamp(accountId);
         if (!found)
         {
-            handler->SendSysMessage("You have no camp for them to gather at. |cffffff00.camp claim|r first.");
+            handler->SendSysMessage("你还没有建立营地供小号聚集，请先输入 |cffffff00.camp claim|r。");
             return true;
         }
         Camp const camp = *found;
@@ -3268,7 +3315,7 @@ public:
         if (me->GetMapId() != camp.map ||
             Dist2D(camp.x, camp.y, me->GetPositionX(), me->GetPositionY()) > CAMP_RADIUS)
         {
-            handler->SendSysMessage("Stand in your camp first - |cffffff00.camp go|r.");
+            handler->SendSysMessage("请先站在你的营地里（|cffffff00.camp go|r）。");
             return true;
         }
 
@@ -3276,11 +3323,11 @@ public:
 
         if (g_altGathers.empty() || g_altGathers.back().accountId != accountId)
         {
-            handler->SendSysMessage("You have no other characters on this realm.");
+            handler->SendSysMessage("你在这个服务器没有其他角色。");
             return true;
         }
 
-        handler->SendSysMessage("Your warband is being roused - they will gather at the fire over the next few moments.");
+        handler->SendSysMessage("正在唤醒你的战团小号，他们稍后会陆续来到篝火旁。");
         LOG_INFO("server", "[warbandcamp] account {} ({}) queued an alt gathering ({} names)",
             accountId, me->GetName(), g_altGathers.back().names.size());
         return true;
@@ -3308,7 +3355,7 @@ public:
         ParseCommaDelimitedSet(sConfigMgr->GetOption<std::string>("WarbandCamp.BlacklistedMaps", ""), g_blacklistedMaps);
         ParseCommaDelimitedSet(sConfigMgr->GetOption<std::string>("WarbandCamp.BlacklistedZones", ""), g_blacklistedZones);
 
-        handler->SendSysMessage("Warband Camp configuration reloaded.");
+        handler->SendSysMessage("战团营地配置已重载。");
         LOG_INFO("server", "[warbandcamp] Configuration reloaded by admin.");
         return true;
     }
@@ -3337,9 +3384,7 @@ public:
         handler->PSendSysMessage("map {} zone {} area {} at {:.1f} {:.1f} {:.1f}",
             map->GetId(), target->GetZoneId(), target->GetAreaId(), x, y, z);
 
-        char const* zoneName = "?";
-        if (AreaTableEntry const* a = sAreaTableStore.LookupEntry(target->GetZoneId()))
-            zoneName = a->area_name[0];
+        char const* zoneName = GetLocalizedZoneName(handler, target->GetZoneId(), "?");
         handler->PSendSysMessage("zone name: {}", zoneName);
 
         float const groundZ = map->GetHeight(target->GetPhaseMask(), x, y, z, true, MAX_FALL_DISTANCE);
@@ -3530,7 +3575,7 @@ public:
                         return;
                     if (p->TeleportTo(map, x, y, z, o))
                         ChatHandler(p->GetSession()).SendSysMessage(
-                            "Back where you left off - the camp kept your seat warm.");
+                            "欢迎回来，营地的篝火一直为你留着位子。");
                 }, Milliseconds(2500));
             }
         }
@@ -3648,7 +3693,7 @@ public:
 
                 if (!g.announced && woken)
                 {
-                    ChatHandler(owner->GetSession()).SendSysMessage("Your warband stirs...");
+                    ChatHandler(owner->GetSession()).SendSysMessage("你的战团小号们动身前来营地了……");
                     g.announced = true;
                 }
                 ++it;
@@ -3679,7 +3724,7 @@ public:
             {
                 if (g.seated)
                     ChatHandler(owner->GetSession()).PSendSysMessage(
-                        "{} of your warband are settled at the fire.", g.seated);
+                        "已有 {} 位战团小号来到篝火旁坐下。", g.seated);
                 it = g_altGathers.erase(it);
                 continue;
             }
