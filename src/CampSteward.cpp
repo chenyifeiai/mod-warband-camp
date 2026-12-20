@@ -72,17 +72,17 @@ public:
     {
         ClearGossipMenuFor(player);
         if (g_repair.load())
-            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "I need my gear repaired.", GOSSIP_SENDER_MAIN, ACT_REPAIR);
+            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, "我需要修理装备。", GOSSIP_SENDER_MAIN, ACT_REPAIR);
         if (g_mailbox.load())
-            AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, "Any mail for me?", GOSSIP_SENDER_MAIN, ACT_MAIL);
+            AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, "有我的邮件吗？", GOSSIP_SENDER_MAIN, ACT_MAIL);
         if (g_sickness.load() && player->HasAura(SPELL_RESURRECTION_SICKNESS))
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Shake off this resurrection sickness.", GOSSIP_SENDER_MAIN, ACT_SICKNESS);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "帮我驱散复活虚弱。", GOSSIP_SENDER_MAIN, ACT_SICKNESS);
         if (g_resetInstances.load())
-            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Reset my dungeons.", GOSSIP_SENDER_MAIN, ACT_RESET,
-                "Reset every dungeon you are saved to that nobody is inside?", 0, false);
+            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "重置所有副本。", GOSSIP_SENDER_MAIN, ACT_RESET,
+                "确定重置所有当前无人在内的已保存副本吗？", 0, false);
         if (g_clearLockouts.load())
-            AddGossipItemFor(player, GOSSIP_ICON_BATTLE, "Clear my raid and heroic lockouts.", GOSSIP_SENDER_MAIN, ACT_LOCKOUTS,
-                "Clear ALL your raid and heroic lockouts? This cannot be undone.", 0, false);
+            AddGossipItemFor(player, GOSSIP_ICON_BATTLE, "清除团本与英雄本进度。", GOSSIP_SENDER_MAIN, ACT_LOCKOUTS,
+                "确定清除你全部的团队副本与英雄副本进度吗？此操作无法撤销。", 0, false);
         SendGossipMenuFor(player, NPC_TEXT_STEWARD, creature->GetGUID());
         return true;
     }
