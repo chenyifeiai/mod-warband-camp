@@ -380,7 +380,7 @@ namespace
         if (player && player->GetSession() && player->GetSession()->GetAccountId() == accountId)
         {
             for (auto const& [spellId, ps] : player->GetSpellMap())
-                if (ps.state != PLAYERSPELL_REMOVED && !ps.disabled)
+                if (ps && ps->state != PLAYERSPELL_REMOVED && !ps->disabled)
                     tryAdd(spellId);
         }
 
