@@ -114,18 +114,19 @@ namespace
         char const* key;
         uint32 entry;
         char const* nameZh;
+        float zOffset;
     };
 
     HouseDef const g_houses[] =
     {
-        { "redridge",  990201, "阳光红脊农舍" },
-        { "twostory",  990202, "双层领主木屋" },
-        { "northrend", 990203, "诺森德原木别墅" },
-        { "chapel",    990204, "光耀星穹礼堂" },
-        { "druid",     990205, "翡翠德鲁伊高塔" },
-        { "orc",       990206, "兽人氏族议事厅" },
-        { "tauren",    990207, "草原德鲁伊大帐" },
-        { "stable",    990208, "红脊骏马马厩" },
+        { "redridge",  990201, "阳光红脊农舍",   -3.65f },
+        { "twostory",  990202, "双层领主木屋",   +0.55f },
+        { "northrend", 990203, "诺森德原木别墅", -1.80f },
+        { "chapel",    990204, "光耀星穹礼堂",   -0.35f },
+        { "druid",     990205, "翡翠德鲁伊高塔",  0.00f },
+        { "orc",       990206, "兽人氏族议事厅",  0.00f },
+        { "tauren",    990207, "草原德鲁伊大帐",  0.00f },
+        { "stable",    990208, "红脊骏马马厩",   -0.80f },
     };
 
     struct LevelTier
@@ -781,10 +782,11 @@ namespace
         if (!house) house = &g_houses[0];
         if (sObjectMgr->GetGameObjectTemplate(house->entry))
         {
-            uint64 const hid = InsertHomesteadObjDb(home.accountId, house->entry, plot.cx, plot.cy, centerZ, plot.co, 1.0f, true);
+            float const houseZ = centerZ + house->zOffset;
+            uint64 const hid = InsertHomesteadObjDb(home.accountId, house->entry, plot.cx, plot.cy, houseZ, plot.co, 1.0f, true);
             if (hid)
             {
-                home.objects.push_back({ hid, home.accountId, house->entry, plot.cx, plot.cy, centerZ, plot.co, 1.0f, true });
+                home.objects.push_back({ hid, home.accountId, house->entry, plot.cx, plot.cy, houseZ, plot.co, 1.0f, true });
                 home.houseKey = house->key;
                 home.houseObjId = hid;
                 CharacterDatabase.Execute(
@@ -1066,6 +1068,7 @@ namespace
             if (gz > INVALID_HEIGHT && std::fabs(gz - plot.cz) < 30.0f)
                 z = gz;
         }
+        z += def->zOffset;
 
         uint64 const newId = InsertHomesteadObjDb(home.accountId, def->entry, plot.cx, plot.cy, z, plot.co, 1.0f, true);
         if (!newId) { outMsg = "写入主建筑失败。"; return false; }
@@ -1800,6 +1803,7 @@ public:
             g_playerRestFlag[player->GetGUID()] = 1;
         }
 
+        player->m_InstanceValid = true;
         player->SetRestFlag(REST_FLAG_IN_TAVERN);
 
         if (ownerAcc == playerAcc)
