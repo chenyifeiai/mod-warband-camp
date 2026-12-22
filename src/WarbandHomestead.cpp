@@ -380,14 +380,14 @@ namespace
         if (player && player->GetSession() && player->GetSession()->GetAccountId() == accountId)
         {
             for (auto const& [spellId, ps] : player->GetSpellMap())
-                if (ps && ps->state != PLAYERSPELL_REMOVED && !ps->disabled)
+                if (ps && ps->State != PLAYERSPELL_REMOVED && ps->Active)
                     tryAdd(spellId);
         }
 
         if (QueryResult r = CharacterDatabase.Query(
                 "SELECT DISTINCT cs.spell FROM character_spell cs "
                 "JOIN characters c ON c.guid = cs.guid "
-                "WHERE c.account = {} AND cs.disabled = 0", accountId))
+                "WHERE c.account = {}", accountId))
         {
             do
             {
