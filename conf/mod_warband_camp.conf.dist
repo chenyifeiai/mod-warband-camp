@@ -175,3 +175,34 @@ WarbandCamp.Homestead.Enabled = 1
 WarbandCamp.Homestead.MaxProps = 400
 
 
+
+
+#
+#    WarbandCamp.Homestead.Enabled
+#        Description: Enable the personal independent instanced homestead (.home).
+#        Default:     1
+#
+WarbandCamp.Homestead.Enabled = 1
+
+#
+#    WarbandCamp.Homestead.MaxProps
+#        Description: Maximum number of placed props per homestead.
+#        Default:     400
+#
+WarbandCamp.Homestead.MaxProps = 400
+
+#
+#    WarbandCamp.Homestead.MapId
+#        Description: Map ID used for personal independent homesteads.
+#                     Also read by core (Map.cpp / MapInstanced.cpp / MapMgr.cpp).
+#        Default:     920 (Darkmoon Island)
+#
+WarbandCamp.Homestead.MapId = 920
+
+#
+#    WarbandCamp.Homestead.Plots
+#        Description: Semicolon-separated list of homestead plots.
+#                     Format: key|displayName|x|y|z|o
+#        Default:     "" (uses built-in Darkmoon Island plots)
+#
+WarbandCamp.Homestead.Plots = "verdant|暗月小岛·阳光平地|-4350.00|6250.00|13.22|0.0;forest|暗月小岛·中央广场|-4150.00|6283.33|13.20|0.0"

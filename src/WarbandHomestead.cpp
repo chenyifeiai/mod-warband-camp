@@ -47,6 +47,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <mutex>
 #include <set>
@@ -64,6 +65,7 @@ namespace
 
     std::atomic<bool>   g_homeEnabled{true};
     std::atomic<uint32> g_homeMaxProps{HOMESTEAD_DEFAULT_MAX_PROPS};
+    std::atomic<uint32> g_homeMapId{HOMESTEAD_DEFAULT_MAP_ID};
 
     constexpr uint32 DEFAULT_CAMPFIRE_ENTRY   = 182059;
     constexpr uint32 NPC_MOUNT_DISPLAY_ENTRY  = 990250;
@@ -95,16 +97,17 @@ namespace
 
     struct PlotDef
     {
-        char const* key;
-        char const* nameZh;
+        std::string key;
+        std::string nameZh;
         float cx, cy, cz, co;
     };
 
-    PlotDef const g_plots[] =
+    std::vector<PlotDef> const g_defaultPlots =
     {
         { "verdant", "暗月小岛·阳光平地", -4350.00f, 6250.00f, 13.22f, 0.0f },
         { "forest",  "暗月小岛·中央广场", -4150.00f, 6283.33f, 13.20f, 0.0f },
     };
+    std::vector<PlotDef> g_plots = g_defaultPlots;
 
     struct HouseDef
     {
@@ -173,12 +176,38 @@ namespace
         return g_levelTiers[0];
     }
 
-    PlotDef const* FindPlot(std::string const& key)
+    std::recursive_mutex g_homeMutex;
+
+    PlotDef FindPlot(std::string const& key)
     {
+        std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
+        if (g_plots.empty())
+            return g_defaultPlots[0];
         for (PlotDef const& p : g_plots)
             if (key == p.key)
-                return &p;
-        return &g_plots[0];
+                return p;
+        return g_plots[0];
+    }
+
+    Optional<PlotDef> FindPlotExact(std::string const& key)
+    {
+        std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
+        for (PlotDef const& p : g_plots)
+            if (key == p.key)
+                return p;
+        return std::nullopt;
+    }
+
+    std::string FormatPlotListZh()
+    {
+        std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
+        std::ostringstream oss;
+        for (size_t i = 0; i < g_plots.size(); ++i)
+        {
+            if (i > 0) oss << " / ";
+            oss << g_plots[i].key << "(" << g_plots[i].nameZh << ")";
+        }
+        return oss.str();
     }
 
     HouseDef const* FindHouse(std::string const& key)
@@ -291,7 +320,6 @@ namespace
         uint32 ownerAccount = 0;
     };
 
-    std::recursive_mutex g_homeMutex;
     std::unordered_map<uint32, Homestead> g_homesteads;
     std::unordered_map<uint32, uint32> g_ownerToInstance;
     std::unordered_map<uint32, uint32> g_instanceToOwner;
@@ -739,12 +767,12 @@ namespace
         if (!home.objects.empty())
             return;
 
-        PlotDef const* plot = FindPlot(home.plotKey);
-        float centerZ = plot->cz;
+        PlotDef plot = FindPlot(home.plotKey);
+        float centerZ = plot.cz;
         if (map)
         {
-            float const gz = map->GetHeight(PHASEMASK_NORMAL, plot->cx, plot->cy, plot->cz + 20.0f, true, MAX_FALL_DISTANCE);
-            if (gz > INVALID_HEIGHT && std::fabs(gz - plot->cz) < 30.0f)
+            float const gz = map->GetHeight(PHASEMASK_NORMAL, plot.cx, plot.cy, plot.cz + 20.0f, true, MAX_FALL_DISTANCE);
+            if (gz > INVALID_HEIGHT && std::fabs(gz - plot.cz) < 30.0f)
                 centerZ = gz;
         }
 
@@ -753,10 +781,10 @@ namespace
         if (!house) house = &g_houses[0];
         if (sObjectMgr->GetGameObjectTemplate(house->entry))
         {
-            uint64 const hid = InsertHomesteadObjDb(home.accountId, house->entry, plot->cx, plot->cy, centerZ, plot->co, 1.0f, true);
+            uint64 const hid = InsertHomesteadObjDb(home.accountId, house->entry, plot.cx, plot.cy, centerZ, plot.co, 1.0f, true);
             if (hid)
             {
-                home.objects.push_back({ hid, home.accountId, house->entry, plot->cx, plot->cy, centerZ, plot->co, 1.0f, true });
+                home.objects.push_back({ hid, home.accountId, house->entry, plot.cx, plot.cy, centerZ, plot.co, 1.0f, true });
                 home.houseKey = house->key;
                 home.houseObjId = hid;
                 CharacterDatabase.Execute(
@@ -768,7 +796,7 @@ namespace
         // Starter front-yard campfire
         if (sObjectMgr->GetGameObjectTemplate(DEFAULT_CAMPFIRE_ENTRY))
         {
-            float const fx = plot->cx - 12.0f, fy = plot->cy + 4.0f;
+            float const fx = plot.cx - 12.0f, fy = plot.cy + 4.0f;
             float fz = centerZ;
             if (map)
             {
@@ -784,9 +812,9 @@ namespace
         if (home.facilities.empty())
         {
             if (FacilityDef const* st = FindFacility("steward"))
-                UpsertFacilityLocked(home, nullptr, *st, plot->cx - 13.0f, plot->cy - 4.0f, centerZ, 0.0f);
+                UpsertFacilityLocked(home, nullptr, *st, plot.cx - 13.0f, plot.cy - 4.0f, centerZ, 0.0f);
             if (FacilityDef const* gb = FindFacility("guestbook"))
-                UpsertFacilityLocked(home, nullptr, *gb, plot->cx - 15.0f, plot->cy + 3.0f, centerZ, 3.14f);
+                UpsertFacilityLocked(home, nullptr, *gb, plot.cx - 15.0f, plot.cy + 3.0f, centerZ, 3.14f);
         }
     }
 
@@ -857,7 +885,7 @@ namespace
         auto it = g_ownerToInstance.find(ownerAccountId);
         if (it != g_ownerToInstance.end())
         {
-            if (Map* base = sMapMgr->FindBaseMap(HOMESTEAD_MAP_ID))
+            if (Map* base = sMapMgr->FindBaseMap(GetHomesteadMapId()))
                 if (base->Instanceable() && static_cast<MapInstanced*>(base)->FindInstanceMap(it->second))
                     return it->second;
             if (g_instanceToOwner.count(it->second) && g_instanceToOwner[it->second] == ownerAccountId)
@@ -872,7 +900,7 @@ namespace
 
     void SaveReturnLocation(Player* p)
     {
-        if (!p || p->GetMapId() == HOMESTEAD_MAP_ID) return;
+        if (!p || p->GetMapId() == GetHomesteadMapId()) return;
         if (p->GetMap() && p->GetMap()->Instanceable()) return;
         if (p->InBattleground() || p->InArena()) return;
 
@@ -898,7 +926,7 @@ namespace
             { outError = "请先落地后再前往独立家园。"; return false; }
 
         uint32 targetInstId = 0;
-        PlotDef const* plot = nullptr;
+        PlotDef plot = g_defaultPlots[0];
         {
             std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
             Homestead& home = EnsureHomesteadLocked(ownerAccountId);
@@ -912,8 +940,8 @@ namespace
         }
 
         SaveReturnLocation(player);
-        player->SetForcedInstanceId(HOMESTEAD_MAP_ID, targetInstId);
-        if (!player->TeleportTo(HOMESTEAD_MAP_ID, plot->cx + HOME_SPAWN_OFFSET_X, plot->cy, plot->cz, plot->co))
+        player->SetForcedInstanceId(GetHomesteadMapId(), targetInstId);
+        if (!player->TeleportTo(GetHomesteadMapId(), plot.cx + HOME_SPAWN_OFFSET_X, plot.cy, plot.cz, plot.co))
         {
             player->ClearForcedInstanceId();
             outError = "传送失败，请稍后重试。";
@@ -950,7 +978,7 @@ namespace
 
     uint32 GetHomesteadOwnerOfMapLocked(Map const* map)
     {
-        if (!map || map->GetId() != HOMESTEAD_MAP_ID)
+        if (!map || map->GetId() != GetHomesteadMapId())
             return 0;
         auto it = g_instanceToOwner.find(map->GetInstanceId());
         return (it != g_instanceToOwner.end()) ? it->second : 0;
@@ -958,7 +986,7 @@ namespace
 
     void DescribeHomestead(ChatHandler* handler, Homestead const& h)
     {
-        PlotDef const* plot = FindPlot(h.plotKey);
+        PlotDef plot = FindPlot(h.plotKey);
         HouseDef const* house = FindHouse(h.houseKey);
         LevelTier const& tier = GetTier(h.level);
         char const* houseName = (h.houseKey == "none") ? "无主房" : (house ? house->nameZh : "自定义");
@@ -970,7 +998,7 @@ namespace
 
         handler->PSendSysMessage(
             "独立家园：Lv.{} {}｜地块【{}】｜主房【{}】｜权限【{}】｜已摆 {} / {} 件｜坐骑 {} / {} 只｜蓝图 {} / {} 套｜获赞 {}",
-            tier.level, tier.titleZh, plot->nameZh, houseName, PrivacyNameZh(h.privacy),
+            tier.level, tier.titleZh, plot.nameZh, houseName, PrivacyNameZh(h.privacy),
             cnt, maxP, mCnt, tier.maxMounts, bpCnt, HOMESTEAD_MAX_BLUEPRINTS, likes);
 
         if (!h.greeting.empty())
@@ -979,14 +1007,14 @@ namespace
 
     std::string BuildBlueprintPayloadLocked(Homestead const& h)
     {
-        PlotDef const* plot = FindPlot(h.plotKey);
+        PlotDef plot = FindPlot(h.plotKey);
         std::ostringstream oss;
         for (size_t i = 0; i < h.objects.size(); ++i)
         {
             HomesteadObject const& o = h.objects[i];
             if (i > 0) oss << ';';
-            oss << o.entry << ',' << (o.x - plot->cx) << ',' << (o.y - plot->cy) << ','
-                << (o.z - plot->cz) << ',' << o.o << ',' << o.scale << ',' << (o.isHouse ? 1 : 0);
+            oss << o.entry << ',' << (o.x - plot.cx) << ',' << (o.y - plot.cy) << ','
+                << (o.z - plot.cz) << ',' << o.o << ',' << o.scale << ',' << (o.isHouse ? 1 : 0);
         }
         return oss.str();
     }
@@ -994,7 +1022,7 @@ namespace
     bool SwitchHouseLocked(Homestead& home, Map* map, std::string const& rawKey, std::string& outMsg)
     {
         std::string const key = ToLowerStr(rawKey);
-        PlotDef const* plot = FindPlot(home.plotKey);
+        PlotDef plot = FindPlot(home.plotKey);
 
         for (size_t i = 0; i < home.objects.size(); )
         {
@@ -1031,18 +1059,18 @@ namespace
             return false;
         }
 
-        float z = plot->cz;
+        float z = plot.cz;
         if (map)
         {
-            float const gz = map->GetHeight(PHASEMASK_NORMAL, plot->cx, plot->cy, plot->cz + 20.0f, true, MAX_FALL_DISTANCE);
-            if (gz > INVALID_HEIGHT && std::fabs(gz - plot->cz) < 30.0f)
+            float const gz = map->GetHeight(PHASEMASK_NORMAL, plot.cx, plot.cy, plot.cz + 20.0f, true, MAX_FALL_DISTANCE);
+            if (gz > INVALID_HEIGHT && std::fabs(gz - plot.cz) < 30.0f)
                 z = gz;
         }
 
-        uint64 const newId = InsertHomesteadObjDb(home.accountId, def->entry, plot->cx, plot->cy, z, plot->co, 1.0f, true);
+        uint64 const newId = InsertHomesteadObjDb(home.accountId, def->entry, plot.cx, plot.cy, z, plot.co, 1.0f, true);
         if (!newId) { outMsg = "写入主建筑失败。"; return false; }
 
-        HomesteadObject obj{ newId, home.accountId, def->entry, plot->cx, plot->cy, z, plot->co, 1.0f, true };
+        HomesteadObject obj{ newId, home.accountId, def->entry, plot.cx, plot.cy, z, plot.co, 1.0f, true };
         home.objects.push_back(obj);
         home.houseKey = def->key;
         home.houseObjId = newId;
@@ -1128,12 +1156,12 @@ namespace WarbandHomestead
 
     bool IsPlayerInAnyHomestead(Player* player)
     {
-        return player && player->GetMapId() == HOMESTEAD_MAP_ID;
+        return player && player->GetMapId() == GetHomesteadMapId();
     }
 
     bool IsPlayerInOwnHomestead(Player* player)
     {
-        if (!player || !player->GetSession() || player->GetMapId() != HOMESTEAD_MAP_ID)
+        if (!player || !player->GetSession() || player->GetMapId() != GetHomesteadMapId())
             return false;
         std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
         uint32 const ownerAcc = GetHomesteadOwnerOfMapLocked(player->GetMap());
@@ -1146,8 +1174,8 @@ namespace WarbandHomestead
             return false;
         std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
         Homestead const& home = EnsureHomesteadLocked(player->GetSession()->GetAccountId());
-        PlotDef const* plot = FindPlot(home.plotKey);
-        return Dist2D(plot->cx, plot->cy, x, y) <= HOMESTEAD_RADIUS;
+        PlotDef plot = FindPlot(home.plotKey);
+        return Dist2D(plot.cx, plot.cy, x, y) <= HOMESTEAD_RADIUS;
     }
 
     bool GetHomesteadObject(uint32 accountId, uint64 propId, WarbandCamp::CampObjectRecord& outRecord)
@@ -1166,7 +1194,7 @@ namespace WarbandHomestead
                     outRecord.accountId = o.accountId;
                     outRecord.spawnGuid = static_cast<uint32>(o.id);
                     outRecord.entry = o.entry;
-                    outRecord.map = HOMESTEAD_MAP_ID;
+                    outRecord.map = GetHomesteadMapId();
                     outRecord.x = o.x; outRecord.y = o.y; outRecord.z = o.z;
                     outRecord.orientation = o.o;
                     outRecord.scale = o.scale;
@@ -1236,7 +1264,7 @@ namespace WarbandHomestead
 
     GameObject* GetLiveHomesteadGameObject(Player* player, uint64 propId)
     {
-        if (!player || propId < HOMESTEAD_OBJ_ID_BASE || player->GetMapId() != HOMESTEAD_MAP_ID)
+        if (!player || propId < HOMESTEAD_OBJ_ID_BASE || player->GetMapId() != GetHomesteadMapId())
             return nullptr;
         std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
         Map* map = player->GetMap();
@@ -1260,9 +1288,9 @@ namespace WarbandHomestead
         std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
         uint32 const accountId = player->GetSession()->GetAccountId();
         Homestead& home = EnsureHomesteadLocked(accountId);
-        PlotDef const* plot = FindPlot(home.plotKey);
+        PlotDef plot = FindPlot(home.plotKey);
 
-        if (Dist2D(plot->cx, plot->cy, x, y) > HOMESTEAD_RADIUS)
+        if (Dist2D(plot.cx, plot.cy, x, y) > HOMESTEAD_RADIUS)
             { outError = "目标位置超出了你的独立庄园边界（半径 90 码）。"; return 0; }
         bool const isGM = (player->GetSession()->GetSecurity() >= SEC_GAMEMASTER);
         if (!WarbandCamp::IsEntryAllowedForCamp(entry, isGM, outError))
@@ -1316,10 +1344,10 @@ namespace WarbandHomestead
         if (!targetObj || !owningHome) { outError = "未找到该家园物件。"; return false; }
         if (!isGM && targetObj->accountId != accountId) { outError = "你只能移动自己家园里的物件。"; return false; }
 
-        PlotDef const* plot = FindPlot(owningHome->plotKey);
-        if (Dist2D(plot->cx, plot->cy, x, y) > HOMESTEAD_RADIUS) { outError = "无法将物件移出庄园边界。"; return false; }
+        PlotDef plot = FindPlot(owningHome->plotKey);
+        if (Dist2D(plot.cx, plot.cy, x, y) > HOMESTEAD_RADIUS) { outError = "无法将物件移出庄园边界。"; return false; }
         Map* map = player->GetMap();
-        if (!map || map->GetId() != HOMESTEAD_MAP_ID) { outError = "你当前不在独立家园中。"; return false; }
+        if (!map || map->GetId() != GetHomesteadMapId()) { outError = "你当前不在独立家园中。"; return false; }
 
         targetObj->x = x; targetObj->y = y; targetObj->z = z; targetObj->o = o;
         CharacterDatabase.Execute(
@@ -1358,7 +1386,7 @@ namespace WarbandHomestead
         CharacterDatabase.Execute("UPDATE mod_warband_homestead_object SET scale = {:.2f} WHERE id = {}", clamped, propId);
 
         Map* map = player->GetMap();
-        if (map && map->GetId() == HOMESTEAD_MAP_ID)
+        if (map && map->GetId() == GetHomesteadMapId())
         {
             DespawnHomeGoInMap(map, propId);
             ObjectGuid const guid = SpawnHomeGo(map, targetObj->entry, targetObj->x, targetObj->y, targetObj->z, targetObj->o, clamped);
@@ -1410,10 +1438,63 @@ namespace WarbandHomestead
         DespawnHomeGoInMap(map, propId);
     }
 
+    uint32 GetHomesteadMapId() { return g_homeMapId.load(); }
+
+    std::string TrimPlotToken(std::string const& s)
+    {
+        size_t a = s.find_first_not_of(" \t\r\n");
+        if (a == std::string::npos) return "";
+        size_t b = s.find_last_not_of(" \t\r\n");
+        return s.substr(a, b - a + 1);
+    }
+
+    bool ParsePlotFloat(std::string const& s, float& outVal)
+    {
+        std::string const t = TrimPlotToken(s);
+        if (t.empty()) return false;
+        char* end = nullptr;
+        float const v = std::strtof(t.c_str(), &end);
+        if (!end || *end != '\0' || !std::isfinite(v)) return false;
+        outVal = v;
+        return true;
+    }
+
     void LoadConfig()
     {
         g_homeEnabled = sConfigMgr->GetOption<bool>("WarbandCamp.Homestead.Enabled", true);
         g_homeMaxProps = sConfigMgr->GetOption<uint32>("WarbandCamp.Homestead.MaxProps", HOMESTEAD_DEFAULT_MAX_PROPS);
+        g_homeMapId = sConfigMgr->GetOption<uint32>("WarbandCamp.Homestead.MapId", HOMESTEAD_DEFAULT_MAP_ID);
+
+        std::string const rawPlots = TrimPlotToken(sConfigMgr->GetOption<std::string>("WarbandCamp.Homestead.Plots", ""));
+        std::vector<PlotDef> parsed;
+        if (!rawPlots.empty())
+        {
+            std::istringstream iss(rawPlots);
+            std::string entry;
+            while (std::getline(iss, entry, ';'))
+            {
+                entry = TrimPlotToken(entry);
+                if (entry.empty()) continue;
+                std::istringstream es(entry);
+                std::string tok;
+                std::vector<std::string> parts;
+                while (std::getline(es, tok, '|'))
+                    parts.push_back(TrimPlotToken(tok));
+                if (parts.size() < 5 || parts[0].empty() || parts[1].empty()) continue;
+                float cx = 0.0f, cy = 0.0f, cz = 0.0f, co = 0.0f;
+                if (!ParsePlotFloat(parts[2], cx) || !ParsePlotFloat(parts[3], cy) || !ParsePlotFloat(parts[4], cz))
+                    continue;
+                if (parts.size() >= 6 && !parts[5].empty() && !ParsePlotFloat(parts[5], co))
+                    co = 0.0f;
+                parsed.push_back({ ToLowerStr(parts[0]), parts[1], cx, cy, cz, co });
+            }
+        }
+        {
+            std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
+            g_plots = parsed.empty() ? g_defaultPlots : std::move(parsed);
+        }
+        LOG_INFO("server", "[warbandcamp] Homestead config loaded: MapId={}, plots={}.",
+            g_homeMapId.load(), g_plots.size());
     }
 }
 
@@ -1676,7 +1757,7 @@ public:
 
     void OnPlayerEnterAll(Map* map, Player* player) override
     {
-        if (!map || !player || !player->GetSession() || map->GetId() != HOMESTEAD_MAP_ID)
+        if (!map || !player || !player->GetSession() || map->GetId() != GetHomesteadMapId())
             return;
         if (player->GetSession()->IsHeadless())
             return;
@@ -1760,7 +1841,7 @@ public:
 
     void OnPlayerLeaveAll(Map* map, Player* player) override
     {
-        if (!map || !player || map->GetId() != HOMESTEAD_MAP_ID)
+        if (!map || !player || map->GetId() != GetHomesteadMapId())
             return;
 
         bool removeRest = false;
@@ -1785,7 +1866,7 @@ public:
 private:
     static void CleanupMap(Map* map)
     {
-        if (!map || map->GetId() != HOMESTEAD_MAP_ID) return;
+        if (!map || map->GetId() != GetHomesteadMapId()) return;
         std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
         uint32 const instId = map->GetInstanceId();
 
@@ -1936,7 +2017,7 @@ public:
             "  PRIMARY KEY (owner_account, liker_account)"
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        LOG_INFO("server", "[warbandcamp] Personal Homestead (Map 920) Phase 1+2 tables verified.");
+        LOG_INFO("server", "[warbandcamp] Personal Homestead (Map {}) Phase 1+2 tables verified.", GetHomesteadMapId());
     }
 };
 
@@ -2093,14 +2174,12 @@ public:
         if (!Gate(handler, me)) return true;
         if (!keyOpt || keyOpt->empty())
         {
-            handler->SendSysMessage("可选风景地块：verdant(暗月小岛·阳光平地) / forest(暗月小岛·中央广场)");
+            handler->PSendSysMessage("可选风景地块：{}", FormatPlotListZh());
             return true;
         }
         std::string const key = ToLowerStr(*keyOpt);
-        PlotDef const* newPlot = nullptr;
-        for (PlotDef const& p : g_plots)
-            if (key == p.key) newPlot = &p;
-        if (!newPlot) { handler->SendSysMessage("未找到该地块，可选：verdant / forest"); return true; }
+        Optional<PlotDef> newPlot = FindPlotExact(key);
+        if (!newPlot) { handler->PSendSysMessage("未找到该地块，可选：{}", FormatPlotListZh()); return true; }
 
         bool const inOwnHome = IsPlayerInOwnHomestead(me);
         {
@@ -2111,10 +2190,10 @@ public:
                 handler->PSendSysMessage("|cff38bdf8[独立家园]|r 当前地块已经是【{}】。", newPlot->nameZh);
                 return true;
             }
-            PlotDef const* oldPlot = FindPlot(home.plotKey);
-            float const dx = newPlot->cx - oldPlot->cx;
-            float const dy = newPlot->cy - oldPlot->cy;
-            float const dz = newPlot->cz - oldPlot->cz;
+            PlotDef oldPlot = FindPlot(home.plotKey);
+            float const dx = newPlot->cx - oldPlot.cx;
+            float const dy = newPlot->cy - oldPlot.cy;
+            float const dz = newPlot->cz - oldPlot.cz;
             Map* map = inOwnHome ? me->GetMap() : nullptr;
 
             for (HomesteadObject& obj : home.objects) { if (map) DespawnHomeGoInMap(map, obj.id); obj.x += dx; obj.y += dy; obj.z += dz; }
@@ -2203,7 +2282,7 @@ public:
         if (!IsPlayerInOwnHomestead(me)) { handler->SendSysMessage("请先进入你的个人独立家园（.home go）。"); return true; }
         uint32 const accountId = me->GetSession()->GetAccountId();
         TeamId const ownerTeam = me->GetTeamId();
-        PlotDef const* plot = nullptr;
+        PlotDef plot = g_defaultPlots[0];
         {
             std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
             Homestead& home = EnsureHomesteadLocked(accountId);
@@ -2225,10 +2304,10 @@ public:
                 if (Player* alt = ObjectAccessor::FindPlayerByName(name, true))
                 {
                     float const angle = (2.0f * float(M_PI) * float(slot)) / float(HOME_MAX_ALTS);
-                    float const ax = plot->cx + HOME_SPAWN_OFFSET_X + std::cos(angle) * HOME_ALT_RING;
-                    float const ay = plot->cy + std::sin(angle) * HOME_ALT_RING;
-                    alt->SetForcedInstanceId(HOMESTEAD_MAP_ID, me->GetMap()->GetInstanceId());
-                    alt->TeleportTo(HOMESTEAD_MAP_ID, ax, ay, plot->cz, std::atan2(plot->cy - ay, plot->cx - ax));
+                    float const ax = plot.cx + HOME_SPAWN_OFFSET_X + std::cos(angle) * HOME_ALT_RING;
+                    float const ay = plot.cy + std::sin(angle) * HOME_ALT_RING;
+                    alt->SetForcedInstanceId(GetHomesteadMapId(), me->GetMap()->GetInstanceId());
+                    alt->TeleportTo(GetHomesteadMapId(), ax, ay, plot.cz, std::atan2(plot.cy - ay, plot.cx - ax));
                     if (PlayerbotAI* botAI = sPlayerbotsMgr.GetPlayerbotAI(alt))
                         botAI->ChangeStrategy("-follow", BOT_STATE_NON_COMBAT);
                     ++slot; ++woken;
@@ -2315,8 +2394,8 @@ public:
             handler->PSendSysMessage("|cffff5555[坐骑马厩]|r 展示位已满（{} / {} 只），升级领地等级可解锁更多展示位！", home.mounts.size(), cap);
             return true;
         }
-        PlotDef const* plot = FindPlot(home.plotKey);
-        if (Dist2D(plot->cx, plot->cy, me->GetPositionX(), me->GetPositionY()) > HOMESTEAD_RADIUS)
+        PlotDef plot = FindPlot(home.plotKey);
+        if (Dist2D(plot.cx, plot.cy, me->GetPositionX(), me->GetPositionY()) > HOMESTEAD_RADIUS)
         {
             handler->SendSysMessage("请站在你的 90 码庄园范围内放出坐骑。");
             return true;
@@ -2460,7 +2539,7 @@ public:
         if (msg.size() > 180) msg = msg.substr(0, 180);
 
         uint32 ownerAcc = me->GetSession()->GetAccountId();
-        if (me->GetMapId() == HOMESTEAD_MAP_ID)
+        if (me->GetMapId() == GetHomesteadMapId())
         {
             std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
             if (uint32 curOwner = GetHomesteadOwnerOfMapLocked(me->GetMap()))
@@ -2479,7 +2558,7 @@ public:
         Player* me = nullptr;
         if (!Gate(handler, me)) return true;
         uint32 ownerAcc = me->GetSession()->GetAccountId();
-        if (me->GetMapId() == HOMESTEAD_MAP_ID)
+        if (me->GetMapId() == GetHomesteadMapId())
         {
             std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
             if (uint32 curOwner = GetHomesteadOwnerOfMapLocked(me->GetMap()))
@@ -2502,7 +2581,7 @@ public:
         Player* me = nullptr;
         if (!Gate(handler, me)) return true;
         uint32 ownerAcc = me->GetSession()->GetAccountId();
-        if (me->GetMapId() == HOMESTEAD_MAP_ID)
+        if (me->GetMapId() == GetHomesteadMapId())
         {
             std::lock_guard<std::recursive_mutex> lock(g_homeMutex);
             if (uint32 curOwner = GetHomesteadOwnerOfMapLocked(me->GetMap()))
@@ -2596,7 +2675,7 @@ public:
         std::string const payload = f[1].Get<std::string>();
         Homestead& home = EnsureHomesteadLocked(acc);
         Map* map = IsPlayerInOwnHomestead(me) ? me->GetMap() : nullptr;
-        PlotDef const* plot = FindPlot(home.plotKey);
+        PlotDef plot = FindPlot(home.plotKey);
 
         ClearAllHomeObjectsLocked(home, map);
         uint32 restored = 0;
@@ -2611,7 +2690,7 @@ public:
             if (sscanf(item.c_str(), "%u,%f,%f,%f,%f,%f,%u", &entry, &dx, &dy, &dz, &o, &sc, &isHouseInt) != 7) continue;
             if (!sObjectMgr->GetGameObjectTemplate(entry)) continue;
             bool const isHouse = (isHouseInt != 0);
-            float const x = plot->cx + dx, y = plot->cy + dy, z = plot->cz + dz;
+            float const x = plot.cx + dx, y = plot.cy + dy, z = plot.cz + dz;
             if (uint64 nid = InsertHomesteadObjDb(acc, entry, x, y, z, o, std::clamp(sc, 0.1f, 5.0f), isHouse))
             {
                 home.objects.push_back({ nid, acc, entry, x, y, z, o, std::clamp(sc, 0.1f, 5.0f), isHouse });
