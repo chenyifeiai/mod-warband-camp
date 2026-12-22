@@ -102,8 +102,8 @@ namespace
 
     PlotDef const g_plots[] =
     {
-        { "verdant", "翠绿原野·阳光谷地", -3366.67f, -1166.67f, 148.46f, 0.0f },
-        { "forest",  "翡翠森林·林间高地",  1500.00f, -2766.67f, 264.09f, 0.0f },
+        { "verdant", "暗月小岛·阳光平地", -4350.00f, 6250.00f, 13.22f, 0.0f },
+        { "forest",  "暗月小岛·中央广场", -4150.00f, 6283.33f, 13.20f, 0.0f },
     };
 
     struct HouseDef
@@ -1936,7 +1936,7 @@ public:
             "  PRIMARY KEY (owner_account, liker_account)"
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        LOG_INFO("server", "[warbandcamp] Personal Homestead (Map 169) Phase 1+2 tables verified.");
+        LOG_INFO("server", "[warbandcamp] Personal Homestead (Map 920) Phase 1+2 tables verified.");
     }
 };
 
@@ -2093,7 +2093,7 @@ public:
         if (!Gate(handler, me)) return true;
         if (!keyOpt || keyOpt->empty())
         {
-            handler->SendSysMessage("可选风景地块：verdant(翠绿原野·阳光谷地) / forest(翡翠森林·林间高地)");
+            handler->SendSysMessage("可选风景地块：verdant(暗月小岛·阳光平地) / forest(暗月小岛·中央广场)");
             return true;
         }
         std::string const key = ToLowerStr(*keyOpt);

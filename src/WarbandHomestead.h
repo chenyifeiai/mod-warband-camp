@@ -18,7 +18,7 @@ class Map;
 
 namespace WarbandHomestead
 {
-    constexpr uint32 HOMESTEAD_MAP_ID = 169;
+    constexpr uint32 HOMESTEAD_MAP_ID = 920;
     constexpr float  HOMESTEAD_RADIUS = 90.0f;
     constexpr uint32 HOMESTEAD_DEFAULT_MAX_PROPS = 400;
     constexpr uint32 HOMESTEAD_MAX_BLUEPRINTS = 5;
