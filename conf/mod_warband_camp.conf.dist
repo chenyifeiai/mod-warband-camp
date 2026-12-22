@@ -159,3 +159,19 @@ WowLegends.WarbandCamp.AltsSameFactionOnly = 1
 WowLegends.WarbandCamp.EnableGOMove = 1
 WowLegends.WarbandCamp.EnableBuilding = 1
 
+###################################################################################################
+# PERSONAL HOMESTEAD (MAP 169) SETTINGS
+#
+#    WarbandCamp.Homestead.Enabled
+#        Description: Enable the .home personal independent instanced housing system on Map 169.
+#        Default:     1 (Enabled)
+
+WarbandCamp.Homestead.Enabled = 1
+
+#    WarbandCamp.Homestead.MaxProps
+#        Description: Maximum number of buildings and furniture objects per personal homestead.
+#        Default:     400
+
+WarbandCamp.Homestead.MaxProps = 400
+
+

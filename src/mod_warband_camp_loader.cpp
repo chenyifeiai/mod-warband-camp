@@ -9,12 +9,14 @@
 void AddWarbandCampScripts();
 void AddSC_GOMove_commandscript();
 void AddCampStewardScripts();
+void AddWarbandHomesteadScripts();
 
 void Addmod_warband_campScripts()
 {
     AddWarbandCampScripts();
     AddSC_GOMove_commandscript();
     AddCampStewardScripts();
+    AddWarbandHomesteadScripts();
 }
 
 void Addmod_warband_camp_gomoveScripts()

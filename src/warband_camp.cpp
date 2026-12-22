@@ -108,6 +108,7 @@ namespace
 #include <vector>
 
 #include "WarbandCamp.h"
+#include "WarbandHomestead.h"
 #include "GOMove.h"
 
 using namespace Acore::ChatCommands;
@@ -1221,13 +1222,18 @@ namespace WarbandCamp
     bool HasCamp(uint32 accountId)
     {
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
-        return FindCamp(accountId) != nullptr;
+        if (FindCamp(accountId) != nullptr)
+            return true;
+        return WarbandHomestead::IsHomesteadEnabled();
     }
 
     bool IsPlayerInCamp(Player* player)
     {
         if (!player)
             return false;
+
+        if (WarbandHomestead::IsPlayerInOwnHomestead(player))
+            return true;
 
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1242,6 +1248,9 @@ namespace WarbandCamp
     {
         if (!player)
             return false;
+
+        if (WarbandHomestead::IsPlayerInOwnHomestead(player))
+            return WarbandHomestead::IsPositionInOwnHomestead(player, x, y);
 
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1270,6 +1279,9 @@ namespace WarbandCamp
     bool IsEntryAllowedForCamp(uint32 entry, bool isGM, std::string& outError)
     {
         if (isGM)
+            return true;
+
+        if (WarbandHomestead::IsHouseEntry(entry))
             return true;
 
         for (PropDef const& p : g_props)
@@ -1314,6 +1326,9 @@ namespace WarbandCamp
 
     bool GetCampObject(uint32 accountId, uint64 propId, CampObjectRecord& outRecord)
     {
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::GetHomesteadObject(accountId, propId, outRecord);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         for (Camp const& c : g_camps)
         {
@@ -1338,6 +1353,9 @@ namespace WarbandCamp
 
     bool IsCampObjectOwnedByAccount(uint32 accountId, uint64 propId)
     {
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::IsHomesteadObjectOwnedByAccount(accountId, propId);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         if (Camp const* c = FindCamp(accountId))
         {
@@ -1354,6 +1372,9 @@ namespace WarbandCamp
     {
         if (!player)
             return 0;
+
+        if (WarbandHomestead::IsPlayerInOwnHomestead(player))
+            return WarbandHomestead::FindNearestHomesteadObject(player, maxDist);
 
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1395,6 +1416,9 @@ namespace WarbandCamp
         if (!player)
             return result;
 
+        if (WarbandHomestead::IsPlayerInOwnHomestead(player))
+            return WarbandHomestead::FindNearbyHomesteadObjects(player, range);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         uint32 const accountId = player->GetSession()->GetAccountId();
         Camp const* camp = FindCamp(accountId);
@@ -1428,6 +1452,9 @@ namespace WarbandCamp
         if (!player)
             return nullptr;
 
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::GetLiveHomesteadGameObject(player, propId);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         auto const it = g_liveProps.find(propId);
         if (it == g_liveProps.end())
@@ -1442,6 +1469,9 @@ namespace WarbandCamp
         if (!go)
             return 0;
 
+        if (uint64 hid = WarbandHomestead::GetHomesteadObjectIdFromGameObject(go))
+            return hid;
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         auto const it = g_guidToPropId.find(go->GetGUID());
         return (it != g_guidToPropId.end()) ? it->second : 0;
@@ -1454,6 +1484,9 @@ namespace WarbandCamp
             outError = "无效的玩家。";
             return 0;
         }
+
+        if (WarbandHomestead::IsPlayerInOwnHomestead(player))
+            return WarbandHomestead::PlaceHomesteadObject(player, entry, x, y, z, o, scale, outError);
 
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
 
@@ -1581,6 +1614,9 @@ namespace WarbandCamp
             return false;
         }
 
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::MoveHomesteadObject(player, propId, x, y, z, o, outError);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
 
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1661,6 +1697,9 @@ namespace WarbandCamp
             return false;
         }
 
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::ScaleHomesteadObject(player, propId, scale, outError);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
 
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1728,6 +1767,9 @@ namespace WarbandCamp
             return false;
         }
 
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+            return WarbandHomestead::DeleteHomesteadObject(player, propId, outError);
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
 
         uint32 const accountId = player->GetSession()->GetAccountId();
@@ -1786,6 +1828,12 @@ namespace WarbandCamp
 
     void DespawnCampProp(Map* map, uint64 propId)
     {
+        if (propId >= WarbandHomestead::HOMESTEAD_OBJ_ID_BASE)
+        {
+            WarbandHomestead::DespawnHomesteadProp(map, propId);
+            return;
+        }
+
         std::lock_guard<std::recursive_mutex> lock(g_campMutex);
         DespawnProp(map, propId);
     }
